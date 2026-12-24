@@ -75,6 +75,18 @@ Assert-True (Test-Path -LiteralPath (Join-Path $sb.AppData 'GitHub CLI')) 'confi
 Assert-True (-not ((Get-Log $sb) -match 'auth logout')) 'no logout when backup fails'
 Assert-Equal (Get-Steps $r) 'backup:fail' 'steps when backup fails'
 
+# robocopy itself fails: 8 and up, or a negative code from a crash -> nothing is removed
+foreach ($code in '16', '8', '-1073741502') {
+    $sb = New-Sandbox
+    Copy-Item -LiteralPath "$($sb.Bin)\gh.exe" -Destination "$($sb.Bin)\robocopy.exe"
+    $r = Invoke-Bat $sb 'UNINSTALL.bat' '--gui YES backup' @{ FAKE_ACCOUNTS=$two; FAKE_ROBOCOPY_EXIT=$code } ''
+    Assert-True ((Get-Log $sb) -match '(?m)^robocopy ') "robocopy $code`: the failing copy ran"
+    Assert-Equal $r.code 4 "robocopy $code`: exit 4"
+    Assert-Equal (Get-Steps $r) 'backup:fail' "robocopy $code`: backup:fail only"
+    Assert-True (-not ((Get-Log $sb) -match 'auth logout|winget uninstall')) "robocopy $code`: no logout, no removal"
+    Assert-True ((Test-Path -LiteralPath "$($sb.Bin)\gh.exe") -and (Test-Path -LiteralPath "$($sb.AppData)\GitHub CLI\hosts.yml")) "robocopy $code`: nothing deleted"
+}
+
 # wrong confirm -> nothing happens
 $sb = New-Sandbox
 $r = Invoke-Bat $sb 'UNINSTALL.bat' '--gui NO backup' @{ FAKE_ACCOUNTS=$two } ''
@@ -159,6 +171,43 @@ Assert-Equal (Get-Steps $r) 'backup:ok logout:fail remove:ok delete:ok' 'old gh,
 $sb = New-Sandbox
 $r = Invoke-Bat $sb 'UNINSTALL.bat' '--gui YES backup' @{ FAKE_OLD_GH='1' } ''
 Assert-Equal (Get-Steps $r) 'backup:ok logout:skip remove:ok delete:ok' 'old gh, no account is skipped'
+
+# a crashed gh (negative exit code) has not logged anyone out
+$sb = New-Sandbox
+$r = Invoke-Bat $sb 'UNINSTALL.bat' '--gui YES backup' @{ FAKE_ACCOUNTS=$two; FAKE_LOGOUT_EXIT='-1073741502' } ''
+Assert-Equal (Get-Steps $r) 'backup:ok logout:fail remove:ok delete:ok' 'crashed logout is a failure'
+
+$sb = New-Sandbox
+$r = Invoke-Bat $sb 'UNINSTALL.bat' '--gui YES backup' @{ FAKE_ACCOUNTS='github.com|alice|success'; FAKE_OLD_GH='1'; FAKE_LOGOUT_EXIT='-1073741502' } ''
+Assert-Equal (Get-Steps $r) 'backup:ok logout:fail remove:ok delete:ok' 'old gh: crashed logout is a failure'
+
+# old gh: a crashed account check must not read as "no accounts"
+$sb = New-Sandbox
+Copy-Item -LiteralPath "$($sb.Bin)\gh.exe" -Destination "$($sb.Bin)\findstr.exe"
+$r = Invoke-Bat $sb 'UNINSTALL.bat' '--gui YES backup' @{ FAKE_ACCOUNTS='github.com|alice|success'; FAKE_OLD_GH='1'; FAKE_FINDSTR_EXIT='-1073741502' } ''
+Assert-Equal (Get-Steps $r) 'backup:ok logout:fail remove:ok delete:ok' 'old gh: crashed account check is a failure'
+
+# "!" in the kit path must not move the token backup somewhere else
+foreach ($name in 'wow! kit', 'a!b!c (1) & t') {
+    $sb = New-Sandbox
+    $bang = $sb.PSObject.Copy()
+    $bang.Kit = Join-Path $sb.Root $name
+    Copy-Kit $bang.Kit
+    $r = Invoke-Bat $bang 'UNINSTALL.bat' '--gui YES backup' @{} ''
+    Assert-Equal $r.code 0 "kit '$name': exit ok"
+    Assert-True (Get-Backup $bang 'hosts.yml') "kit '$name': backup inside the kit"
+    $backups = @(Get-ChildItem -LiteralPath $sb.Root -Recurse -Directory -Filter 'gh-config-backup')
+    Assert-True ($backups.Count -eq 1 -and $backups[0].Parent.FullName -eq $bang.Kit) "kit '$name': no stray backup folder"
+}
+
+# "!" in the profile path: gh left in the scoop folder is still found
+$sb = New-Sandbox
+$userDir = Join-Path $sb.Root 'ho!me'
+New-Item -ItemType Directory "$userDir\scoop\apps\gh\current\bin" | Out-Null
+Copy-Item -LiteralPath "$($sb.Bin)\gh.exe" -Destination "$userDir\scoop\apps\gh\current\bin"
+$r = Invoke-Bat $sb 'UNINSTALL.bat' '--gui YES backup' @{ USERPROFILE=$userDir } ''
+Assert-Equal $r.code 5 "'!' in USERPROFILE: fallback gh still present"
+Assert-True (Test-Path -LiteralPath (Join-Path $sb.AppData 'GitHub CLI')) "'!' in USERPROFILE: config kept"
 
 # classic path still asks and accepts typed answers: backup y, confirm YES
 $sb = New-Sandbox

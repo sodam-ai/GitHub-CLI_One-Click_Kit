@@ -1,11 +1,13 @@
 @echo off
 chcp 65001 >nul
-setlocal EnableDelayedExpansion
-title GitHub CLI - 제거 도구
 
+REM 키트 경로는 지연 확장을 켜기 전에 담습니다. 켠 뒤에 담으면 폴더 이름의 ! 가 사라집니다.
+setlocal DisableDelayedExpansion
 set "SCRIPT_DIR=%~dp0"
 set "SCRIPT_DIR=%SCRIPT_DIR:~0,-1%"
-cd /d "%SCRIPT_DIR%"
+setlocal EnableDelayedExpansion
+title GitHub CLI - 제거 도구
+cd /d "!SCRIPT_DIR!"
 
 REM === 실행 방식 ===
 REM   --gui <확인문구> <backup|nobackup> : 질문 없이 실행하고 ##STEP 줄로 결과를 알립니다.
@@ -224,9 +226,9 @@ REM gh 를 PATH 와 기본 설치 위치에서 찾습니다. 찾으면 errorleve
 where gh >nul 2>&1
 if not errorlevel 1 exit /b 0
 set "GH_DIR="
-if exist "%ProgramFiles%\GitHub CLI\gh.exe" set "GH_DIR=%ProgramFiles%\GitHub CLI"
-if not defined GH_DIR if exist "%ProgramFiles(x86)%\GitHub CLI\gh.exe" set "GH_DIR=%ProgramFiles(x86)%\GitHub CLI"
-if not defined GH_DIR if exist "%USERPROFILE%\scoop\apps\gh\current\bin\gh.exe" set "GH_DIR=%USERPROFILE%\scoop\apps\gh\current\bin"
+if exist "!ProgramFiles!\GitHub CLI\gh.exe" set "GH_DIR=!ProgramFiles!\GitHub CLI"
+if not defined GH_DIR if exist "!ProgramFiles(x86)!\GitHub CLI\gh.exe" set "GH_DIR=!ProgramFiles(x86)!\GitHub CLI"
+if not defined GH_DIR if exist "!USERPROFILE!\scoop\apps\gh\current\bin\gh.exe" set "GH_DIR=!USERPROFILE!\scoop\apps\gh\current\bin"
 if not defined GH_DIR exit /b 1
 set "PATH=!GH_DIR!;!PATH!"
 exit /b 0
@@ -252,7 +254,10 @@ set "DEST=!BACKUP_DIR!\!BACKUP_N!"
 mkdir "!DEST!" 2>nul
 if not exist "!DEST!\" goto :BACKUP_ONE_FAIL
 robocopy "!SRC!" "!DEST!" /E /R:1 /W:1 /XJD /XD "!SCRIPT_DIR!\gh-config-backup" /NFL /NDL /NJH /NJS /NP <nul >nul
-if errorlevel 8 goto :BACKUP_ONE_FAIL
+REM 8 이상은 복사 실패, 음수는 비정상 종료입니다. if errorlevel 8 은 음수를 성공으로 봅니다.
+set "RC=!errorlevel!"
+if !RC! lss 0 goto :BACKUP_ONE_FAIL
+if !RC! geq 8 goto :BACKUP_ONE_FAIL
 echo       백업: !SRC!
 echo         위치: !DEST!
 exit /b 0
@@ -268,7 +273,7 @@ if "!ACC_HOST!"=="__OLDGH__" (
 )
 set /a LOGOUT_N+=1
 call gh auth logout -h "!ACC_HOST!" -u "!ACC_USER!" <nul
-if errorlevel 1 (
+if not "!errorlevel!"=="0" (
     set "LOGOUT_FAIL=1"
     echo       [주의] 실패: !ACC_HOST! !ACC_USER!
 ) else (
@@ -295,8 +300,8 @@ exit /b 0
 
 REM gh 에 저장된 계정이 하나도 없으면 errorlevel 0.
 :NO_ACCOUNTS
-gh auth status <nul 2>&1 | findstr /i /c:"not logged into any" >nul
-exit /b
+gh auth status <nul 2>&1 | findstr /i /c:"not logged into any" >nul && exit /b 0
+exit /b 1
 
 :DELETE_ONE
 if not exist "!TARGET!" exit /b 0

@@ -1,4 +1,5 @@
 // Test double for gh.exe, winget.exe and git.exe (the exe file name picks the role).
+// Copied to robocopy.exe or findstr.exe in one test's Bin it stands in for a tool that fails.
 // C# 5 only: it is compiled by Windows PowerShell 5.1 Add-Type. ASCII only.
 using System;
 using System.Collections.Generic;
@@ -31,6 +32,8 @@ public static class Fake
         if (name == "gh") return Gh(args);
         if (name == "winget") return Winget(args);
         if (name == "git") return Git(args);
+        if (name == "robocopy") return Code("FAKE_ROBOCOPY_EXIT");
+        if (name == "findstr") return Code("FAKE_FINDSTR_EXIT");
         return 0;
     }
 
@@ -43,6 +46,13 @@ public static class Fake
     static bool Flag(string name)
     {
         return Environment.GetEnvironmentVariable(name) == "1";
+    }
+
+    // An exit code from the environment; negative numbers stand for a crashed program.
+    static int Code(string name)
+    {
+        int code;
+        return int.TryParse(Environment.GetEnvironmentVariable(name), out code) ? code : 0;
     }
 
     static bool Has(string[] args, params string[] names)
@@ -187,6 +197,7 @@ public static class Fake
             Console.Error.WriteLine("fake gh: logout failed");
             return 1;
         }
+        if (Code("FAKE_LOGOUT_EXIT") != 0) return Code("FAKE_LOGOUT_EXIT");
         string host = Value(args, "-h", "--hostname");
         string user = Value(args, "-u", "--user");
         List<Account> matches = new List<Account>();
