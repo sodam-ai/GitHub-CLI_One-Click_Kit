@@ -33,7 +33,8 @@ $sb = New-Sandbox
 $cfg = Join-Path $sb.AppData 'GitHub CLI'
 $r = Invoke-Bat $sb 'UNINSTALL.bat' '--gui YES backup' @{ FAKE_ACCOUNTS=$two } ''
 Assert-Equal $r.code 0 'exit ok'
-Assert-True (Get-Backup $sb 'hosts.yml') 'hosts.yml backed up'
+Assert-True (Get-Backup $sb 'config.yml') 'settings backed up'
+Assert-True (-not (Get-Backup $sb 'hosts.yml')) 'hosts.yml is not backed up'
 Assert-True (-not (Test-Path -LiteralPath $cfg)) 'config deleted'
 $log = Get-Log $sb
 Assert-True ($log -match 'auth logout -h github.com -u alice') 'logout alice'
@@ -195,7 +196,7 @@ foreach ($name in 'wow! kit', 'a!b!c (1) & t') {
     Copy-Kit $bang.Kit
     $r = Invoke-Bat $bang 'UNINSTALL.bat' '--gui YES backup' @{} ''
     Assert-Equal $r.code 0 "kit '$name': exit ok"
-    Assert-True (Get-Backup $bang 'hosts.yml') "kit '$name': backup inside the kit"
+    Assert-True (Get-Backup $bang 'config.yml') "kit '$name': backup inside the kit"
     $backups = @(Get-ChildItem -LiteralPath $sb.Root -Recurse -Directory -Filter 'gh-config-backup')
     Assert-True ($backups.Count -eq 1 -and $backups[0].Parent.FullName -eq $bang.Kit) "kit '$name': no stray backup folder"
 }
@@ -213,7 +214,8 @@ Assert-True (Test-Path -LiteralPath (Join-Path $sb.AppData 'GitHub CLI')) "'!' i
 $sb = New-Sandbox
 $r = Invoke-Bat $sb 'UNINSTALL.bat' '--classic' @{} "y`r`nYES`r`n"
 Assert-True (-not (Test-Path -LiteralPath (Join-Path $sb.AppData 'GitHub CLI'))) 'classic removes'
-Assert-True (Get-Backup $sb 'hosts.yml') 'classic backup'
+Assert-True (Get-Backup $sb 'config.yml') 'classic backup'
+Assert-True (-not (Get-Backup $sb 'hosts.yml')) 'classic backup: no hosts.yml'
 Assert-True (-not $r.out.Contains('##STEP')) 'classic prints no markers'
 
 # classic without YES changes nothing
@@ -242,3 +244,34 @@ try {
 finally {
     & "$env:SystemRoot\System32\subst.exe" "$($drive):" /d
 }
+
+# hosts.yml can hold the login token: no backed-up folder passes it on, whatever its depth or case
+$noLogin = Get-Text 0xB85C,0xADF8,0xC778,0x0020,0xC815,0xBCF4,0xB294,0x0020,0xBC31,0xC5C5,0xD558,0xC9C0,0x0020,0xC54A,0xC2B5,0xB2C8,0xB2E4
+$tokenWord = Get-Text 0xD1A0,0xD070
+foreach ($mode in @(@('--gui YES backup', ''), @('--classic', 'y'))) {
+    $argString, $typed = $mode
+    $sb = New-Sandbox
+    $folders = @(
+        (Join-Path $sb.Root 'own'), (Join-Path $sb.Root 'xdg\gh'),
+        (Join-Path $sb.AppData 'GitHub CLI'), (Join-Path $sb.Home '.config\gh'))
+    foreach ($folder in $folders) {
+        Add-File "$folder\hosts.yml" 'oauth_token: FAKE-SECRET-TOKEN'
+        Add-File "$folder\config.yml" 'git_protocol: https'
+        Add-File "$folder\deeper\HOSTS.YML" 'oauth_token: FAKE-SECRET-TOKEN'
+    }
+    $r = Invoke-Bat $sb 'UNINSTALL.bat' $argString @{ GH_CONFIG_DIR="$($sb.Root)\own"; XDG_CONFIG_HOME="$($sb.Root)\xdg" } $typed
+    Assert-Equal $r.code 0 "$argString, four folders: exit ok"
+    Assert-Equal @(Get-Backup $sb 'config.yml').Count 4 "$argString, four folders: each is backed up"
+    Assert-Equal @(Get-Backup $sb 'hosts.yml').Count 0 "$argString, four folders: no hosts.yml"
+    $leaked = @(Get-ChildItem -LiteralPath "$($sb.Kit)\gh-config-backup" -Recurse -File -Force | Select-String -SimpleMatch 'FAKE-SECRET-TOKEN')
+    Assert-Equal $leaked.Count 0 "$argString, four folders: the token is nowhere in the backup"
+    Assert-True ($r.out.Contains($noLogin) -and -not $r.out.Contains($tokenWord)) "$argString`: says the login is not backed up"
+}
+
+# nothing but hosts.yml: not a failed backup, and the removal goes on
+$sb = New-Sandbox
+Remove-Item -LiteralPath (Join-Path $sb.AppData 'GitHub CLI\config.yml')
+$r = Invoke-Bat $sb 'UNINSTALL.bat' '--gui YES backup' @{} ''
+Assert-Equal $r.code 0 'only hosts.yml: exit ok'
+Assert-Equal (Get-Steps $r) 'backup:ok logout:skip remove:ok delete:ok' 'only hosts.yml: backup is not a failure'
+Assert-True (-not (Get-Backup $sb 'hosts.yml')) 'only hosts.yml: not copied'

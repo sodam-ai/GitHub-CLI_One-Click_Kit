@@ -15,12 +15,14 @@ set "GHKIT_SELF=%~f0"
 exit /b %errorlevel%
 :UTF8_READY
 set "GHKIT_UTF8="
-setlocal EnableDelayedExpansion
-title GitHub CLI - 설치 도구
-
+REM Stand in the kit folder before delayed expansion, which would eat a ! in the path. The end of
+REM this file opens .\RUN.bat from here. IN_KIT stays empty where cmd cannot stand (a network share).
+set "IN_KIT="
+cd /d "%~dp0" && set "IN_KIT=1"
 set "SCRIPT_DIR=%~dp0"
 set "SCRIPT_DIR=%SCRIPT_DIR:~0,-1%"
-cd /d "%SCRIPT_DIR%"
+setlocal EnableDelayedExpansion
+title GitHub CLI - 설치 도구
 
 REM === 실행 방식 ===
 REM   --gui                    : 창이 부릅니다. 질문 없이 설치·업데이트하고 ##STEP 줄로 결과를 알립니다.
@@ -220,8 +222,16 @@ exit /b 0
 
 :OPEN_RUN
 echo.
+if not defined IN_KIT goto :OPEN_BY_HAND
 echo       GitHub CLI 를 시작합니다...
-start "" "%SCRIPT_DIR%\RUN.bat"
+REM 폴더 이름에 & 나 ! 가 있어도 열리도록 경로를 넘기지 않고, 지금 폴더의 RUN.bat 을 cmd /c 로 엽니다.
+start "" "%ComSpec%" /d /c .\RUN.bat
+endlocal
+exit /b 0
+
+:OPEN_BY_HAND
+echo       [안내] 이 폴더에서는 자동으로 열 수 없습니다. RUN.bat 을 직접 더블클릭하세요.
+pause
 endlocal
 exit /b 0
 

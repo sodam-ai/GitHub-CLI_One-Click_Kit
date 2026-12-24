@@ -56,10 +56,12 @@ $installer = Join-Path $sb.Kit 'INSTALL.bat'
 $utf8 = New-Object Text.UTF8Encoding($false)
 $text = [IO.File]::ReadAllText($installer)
 $shipped = [IO.File]::ReadAllText((Join-Path $KitRoot 'INSTALL.bat'))
-Assert-True ($shipped.Contains('start "" "%SCRIPT_DIR%\RUN.bat"')) 'INSTALL opens RUN.bat by its full path'
-$opening = 'echo ##OPENED "%SCRIPT_DIR%\RUN.bat"'
+Assert-Equal @([regex]::Matches($shipped, '(?m)^start "" "%ComSpec%" /d /c \.\\RUN\.bat\r?$')).Count 1 'INSTALL opens .\RUN.bat with the real cmd'
+$stand = $shipped.IndexOf('cd /d "%~dp0" && set "IN_KIT=1"')
+Assert-True ($stand -ge 0 -and $stand -lt $shipped.IndexOf('setlocal EnableDelayedExpansion')) 'INSTALL stands in the kit folder before a ! could be lost'
+$opening = 'echo ##OPENED "%ComSpec%" /d /c .\RUN.bat'
 Assert-True ($text.Contains($opening)) 'the copy only marks it'
-[IO.File]::WriteAllText($installer, $text.Replace($opening, 'call "%SCRIPT_DIR%\RUN.bat"'), $utf8)
+[IO.File]::WriteAllText($installer, $text.Replace($opening, '"%ComSpec%" /d /c .\RUN.bat'), $utf8)
 $r = Invoke-Bat $sb 'INSTALL.bat' '' $healthy "n0`r`n"
 Assert-True ($r.out.Contains('[17]') -and $r.code -eq 0) 'the RUN.bat that INSTALL opens shows its menu'
 

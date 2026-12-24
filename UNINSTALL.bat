@@ -103,7 +103,7 @@ set "BACKUP_FAIL="
 call :FOR_CONFIGS BACKUP_ONE
 if defined BACKUP_FAIL goto :BACKUP_FAILED
 if "!BACKUP_N!"=="0" goto :BACKUP_SKIP
-echo       [주의] 백업에 로그인 토큰이 들어 있을 수 있습니다. 남에게 주지 마세요.
+echo       [안내] 로그인 정보는 백업하지 않습니다. 다시 설치하면 로그인을 다시 하세요.
 call :STEP backup ok
 goto :BACKUP_DONE
 :BACKUP_SKIP
@@ -258,7 +258,8 @@ set /a BACKUP_N+=1
 set "DEST=!BACKUP_DIR!\!BACKUP_N!"
 mkdir "!DEST!" 2>nul
 if not exist "!DEST!\" goto :BACKUP_ONE_FAIL
-robocopy "!SRC!" "!DEST!" /E /R:1 /W:1 /XJD /XD "!SCRIPT_DIR!\gh-config-backup" /NFL /NDL /NJH /NJS /NP <nul >nul
+REM hosts.yml 에는 로그인 토큰이 그대로 들어 있을 수 있고 제거한 뒤에도 유효해서, 백업에서 뺍니다.
+robocopy "!SRC!" "!DEST!" /E /R:1 /W:1 /XJD /XF hosts.yml /XD "!SCRIPT_DIR!\gh-config-backup" /NFL /NDL /NJH /NJS /NP <nul >nul
 REM 8 이상은 복사 실패, 음수는 비정상 종료입니다. if errorlevel 8 은 음수를 성공으로 봅니다.
 set "RC=!errorlevel!"
 if !RC! lss 0 goto :BACKUP_ONE_FAIL

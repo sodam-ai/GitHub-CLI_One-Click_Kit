@@ -105,6 +105,7 @@ function New-Sandbox {
     $cfg = Join-Path $sb.AppData 'GitHub CLI'
     New-Item -ItemType Directory -Path $cfg | Out-Null
     [IO.File]::WriteAllText((Join-Path $cfg 'hosts.yml'), "github.com:`n    user: alice`n")
+    [IO.File]::WriteAllText((Join-Path $cfg 'config.yml'), "git_protocol: https`n")
     [IO.File]::WriteAllText($sb.FakeLog, '')
     $sb
 }

@@ -18,7 +18,7 @@ foreach ($key in 'Y', 'y') {
     $sb = New-Sandbox
     $r = Invoke-Bat $sb 'UNINSTALL.bat' '--classic' $one $key
     Assert-Equal $r.code 0 "uninstall '$key': exit ok"
-    Assert-True (Get-ChildItem -LiteralPath "$($sb.Kit)\gh-config-backup" -Recurse -Filter 'hosts.yml' -ErrorAction SilentlyContinue) "uninstall '$key': backed up without asking"
+    Assert-True (Get-ChildItem -LiteralPath "$($sb.Kit)\gh-config-backup" -Recurse -Filter 'config.yml' -ErrorAction SilentlyContinue) "uninstall '$key': backed up without asking"
     Assert-True (-not (Test-Path -LiteralPath "$($sb.Bin)\gh.exe") -and -not (Test-Path -LiteralPath "$($sb.AppData)\GitHub CLI")) "uninstall '$key': removed"
     Assert-True ($r.out.Contains($hangulKey)) "uninstall '$key': the prompt asks for English input"
 }
@@ -50,7 +50,7 @@ function New-Installer {
 }
 function Test-Opened($r, [string]$name) {
     Assert-Equal $r.code 0 "$name`: exit ok"
-    Assert-True ($r.out.Contains('##OPENED') -and $r.out.Contains('RUN.bat"')) "$name`: opens RUN.bat"
+    Assert-True ($r.out -match '##OPENED "[^"\r\n]*cmd\.exe" /d /c \.\\RUN\.bat') "$name`: opens RUN.bat"
     Assert-True ($r.out -notmatch '\[y/N\]|\[Y/n\]|\[1-2\]|\. \. \.|##STEP') "$name`: nothing asked, no pause, no markers"
 }
 
@@ -199,6 +199,18 @@ $sb = New-Sandbox
 $r = Invoke-Menu $sb 1 @{} "2`r`n0`r`n"
 Assert-Equal (Get-Count $sb '(?m)^gh auth login\r?$') 1 'the full-option login is unchanged'
 
+# ---- a secret on screen is the exception: one key, then the screen is cleared ----
+$clearing = Get-Text 0xD654,0xBA74,0xC744,0x0020,0xC9C0,0xC6C1,0xB2C8,0xB2E4   # "clears the screen"
+$formFeed = [string][char]12                                                    # what cls writes to a file
+$sb = New-Sandbox
+$r = Invoke-Menu $sb 1 @{} "6`r`nk0`r`n"
+$shown = $r.out.IndexOf('FAKE-SECRET-TOKEN')
+$cleared = $r.out.IndexOf($formFeed)
+Assert-True ($shown -ge 0 -and $cleared -gt $shown) 'show token: the screen is cleared after it'
+Assert-True ($shown -ge 0 -and $cleared -gt $shown -and $r.out.Substring($shown, $cleared - $shown).Contains($clearing)) 'show token: says that a key clears it'
+$authHeader = '(?m)^\s*' + [regex]::Escape($KO.AuthMenu) + ' \[Auth\]\s*$'
+Assert-Equal ([regex]::Matches($r.out, $authHeader)).Count 2 'show token: one key, then back to the login menu'
+
 # ---- what is left in the sources ----
 function Read-Code([string]$batName) {
     [IO.File]::ReadAllLines((Join-Path $KitRoot $batName), [Text.Encoding]::UTF8) |
@@ -217,7 +229,12 @@ foreach ($bat in 'INSTALL.bat', 'UNINSTALL.bat') {
     Assert-Equal @(Read-Code $bat | Where-Object { $_ -match 'set /p' }).Count 0 "$bat`: nothing is typed"
 }
 $code = @(Read-Code 'RUN.bat')
-Assert-Equal @($code | Where-Object { $_ -match '(^|&|\()\s*cls\b' }).Count 0 'RUN.bat: the screen is never cleared'
+# Two pauses and one cls are left: the window that closes, and the token on screen.
+$clears = @(for ($i = 0; $i -lt $code.Count; $i++) { if ($code[$i] -match '(^|&|\()\s*cls\b') { $i } })
 $pauses = @(for ($i = 0; $i -lt $code.Count; $i++) { if ($code[$i] -match '(^|&|\()\s*pause\b') { $i } })
-$kept = @($pauses | Where-Object { $code[$_].Trim() -eq 'pause' -and $code[$_ + 1].Trim() -eq 'endlocal' -and $code[$_ + 2].Trim() -like 'exit /b*' })
-Assert-True ($pauses.Count -eq 1 -and $kept.Count -eq 1) "RUN.bat: the only pause left closes the window (found $($pauses.Count))"
+$closing = @($pauses | Where-Object { $code[$_].Trim() -eq 'pause' -and $code[$_ + 1].Trim() -eq 'endlocal' -and $code[$_ + 2].Trim() -like 'exit /b*' })
+$secret = @($pauses | Where-Object {
+        $code[$_ - 1].Trim() -eq 'call gh auth token' -and $code[$_].Trim() -eq 'pause >nul' -and
+        $code[$_ + 1].Trim() -eq 'cls' -and $code[$_ + 2].Trim() -eq 'goto :AUTH_MENU' })
+Assert-True ($pauses.Count -eq 2 -and $closing.Count -eq 1 -and $secret.Count -eq 1) "RUN.bat: pauses only to close the window and to clear the token (found $($pauses.Count))"
+Assert-True ($clears.Count -eq 1 -and $secret.Count -eq 1 -and $clears[0] -eq $secret[0] + 1) "RUN.bat: the screen is cleared only after the token (found $($clears.Count))"

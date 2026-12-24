@@ -12,7 +12,17 @@ if ($testFiles.Count -eq 0) {
 try {
     foreach ($testFile in $testFiles) {
         Write-Host "== $($testFile.Name)"
-        try { & { . $args[0] } $testFile.FullName }
+        # An error that does not stop the script (a failed Copy-Item, say) must fail the run too:
+        # the checks after it can pass while they prove nothing. An error a test silences or
+        # catches never reaches the error stream.
+        try {
+            & { . $args[0] } $testFile.FullName 2>&1 | ForEach-Object {
+                if ($_ -is [Management.Automation.ErrorRecord]) {
+                    Assert-True $false "$($testFile.Name) line $($_.InvocationInfo.ScriptLineNumber): $_"
+                }
+                else { $_ }
+            }
+        }
         catch { Assert-True $false "$($testFile.Name) stopped: $_" }
     }
 }

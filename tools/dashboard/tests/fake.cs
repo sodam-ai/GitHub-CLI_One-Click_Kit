@@ -295,6 +295,7 @@ public static class Fake
                 Console.WriteLine("  -w, --web         Open a browser to authenticate");
                 return 0;
             }
+            if (args[1] == "token") { Console.WriteLine("FAKE-SECRET-TOKEN"); return 0; }
             if (args[1] == "status") return AuthStatus(args);
             if (args[1] == "logout") return AuthLogout(args);
             if (args[1] == "switch") File.WriteAllText(StateFile("switched"), "");

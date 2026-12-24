@@ -215,6 +215,10 @@ if "!CH!"=="6" (
     echo.
     call gh auth token
     echo.
+    REM 토큰은 비밀이라 화면에 남기지 않습니다. 키 하나를 기다렸다가 지웁니다.
+    echo   [주의] 토큰이 보이면 남에게 알려 주지 마세요. 아무 키나 누르면 화면을 지웁니다.
+    pause >nul
+    cls
     goto :AUTH_MENU
 )
 if "!CH!"=="7" (
