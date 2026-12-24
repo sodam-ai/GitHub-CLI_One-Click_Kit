@@ -36,13 +36,16 @@ if "!GH_OK!"=="0" (
 )
 
 REM === 로그인 상태 ===
-set "AUTH_STATUS=로그인 안 됨"
-gh auth status >nul 2>&1
-if not errorlevel 1 set "AUTH_STATUS=로그인됨"
+call :CHECK_AUTH
 
 REM === 현재 폴더가 GitHub 저장소인지 ===
 set "REPO_CTX=주의: 이 폴더는 GitHub 저장소가 아닙니다 - 저장소 기능은 owner/repo 를 직접 입력하세요"
 if exist "%SCRIPT_DIR%\.git" set "REPO_CTX=현재 폴더에서 GitHub 저장소를 감지했습니다"
+
+REM --menu N (N = 1..17) opens that menu at once; anything else shows the main menu.
+set "MC="
+if /i "%~1"=="--menu" for /l %%n in (1,1,17) do if "%~2"=="%%n" set "MC=%%n"
+if defined MC goto :DISPATCH
 
 :MAIN_MENU
 cls
@@ -52,6 +55,7 @@ echo   GitHub CLI - 제어판
 echo ============================================
 for /f "tokens=*" %%i in ('gh --version 2^>nul') do echo   %%i
 echo   로그인 상태: !AUTH_STATUS!
+if "!AUTH_STALE!"=="1" echo   [안내] 로그인이 만료된 계정이 있습니다. [16] 문제 해결 을 확인하세요.
 echo ============================================
 echo.
 echo   --- 기본 ---
@@ -87,6 +91,7 @@ if "!AUTH_STATUS!"=="로그인 안 됨" echo   [추천] 처음이시면 [17] 쉬
 echo.
 set "MC="
 set /p "MC=  선택 [0-17]: "
+:DISPATCH
 if "!MC!"=="1" goto :AUTH_MENU
 if "!MC!"=="2" goto :REPO_MENU
 if "!MC!"=="3" goto :PR_MENU
@@ -142,8 +147,7 @@ if "!CH!"=="1" (
     echo          3. Authorize 승인 버튼을 누르면 끝납니다.
     echo.
     call gh auth login --web
-    call gh auth status >nul 2>&1
-    if not errorlevel 1 set "AUTH_STATUS=로그인됨"
+    call :CHECK_AUTH
     echo.
     pause
     goto :AUTH_MENU
@@ -153,8 +157,7 @@ if "!CH!"=="2" (
     echo   토큰 발급 주소: https://github.com/settings/tokens
     echo.
     call gh auth login
-    call gh auth status >nul 2>&1
-    if not errorlevel 1 set "AUTH_STATUS=로그인됨"
+    call :CHECK_AUTH
     echo.
     pause
     goto :AUTH_MENU
@@ -178,7 +181,7 @@ if "!CH!"=="4" (
 if "!CH!"=="5" (
     echo.
     call gh auth logout
-    set "AUTH_STATUS=로그인 안 됨"
+    call :CHECK_AUTH
     echo.
     pause
     goto :AUTH_MENU
@@ -1272,12 +1275,16 @@ if not errorlevel 1 (
 )
 echo.
 echo   [3] 로그인 상태 확인...
-gh auth status >nul 2>&1
-if not errorlevel 1 (
+call :CHECK_AUTH
+if "!AUTH_STATUS!"=="로그인됨" (
     echo       정상: 로그인되어 있습니다.
 ) else (
     echo       문제: 로그인되어 있지 않습니다.
     echo       해결: 메인 메뉴 [1] 로그인 관리 에서 로그인하세요.
+)
+if "!AUTH_STALE!"=="1" (
+    echo       참고: 로그인이 만료된 계정이 있습니다.
+    echo       해결: [1] 로그인 관리 의 [4] 로그인 상태 확인 에서 어느 계정인지 보고 다시 로그인하세요.
 )
 echo.
 echo   [4] 현재 폴더 확인...
@@ -1299,6 +1306,8 @@ set "LOGFILE=%SCRIPT_DIR%\gh-help-log.txt"
 echo GitHub CLI 문제 해결 점검 결과 > "!LOGFILE!"
 gh --version >> "!LOGFILE!" 2>&1
 echo. >> "!LOGFILE!"
+echo 로그인 상태: !AUTH_STATUS! >> "!LOGFILE!"
+if "!AUTH_STALE!"=="1" echo 로그인이 만료된 계정이 있습니다. >> "!LOGFILE!"
 echo [auth status] >> "!LOGFILE!"
 gh auth status >> "!LOGFILE!" 2>&1
 echo       저장됨: !LOGFILE!
@@ -1318,8 +1327,8 @@ echo   딱 3단계만 따라 하면 됩니다.
 echo ============================================
 echo.
 echo   [1단계] 로그인 확인
-gh auth status >nul 2>&1
-if not errorlevel 1 goto :WIZ_LOGGEDIN
+call :CHECK_AUTH
+if "!AUTH_STATUS!"=="로그인됨" goto :WIZ_LOGGEDIN
 echo       아직 로그인되어 있지 않습니다.
 set "W1="
 set /p "W1=  지금 로그인할까요? [Y/n]: "
@@ -1329,8 +1338,7 @@ echo   [안내] 잠시 후 8자리 코드가 나옵니다.
 echo          복사 -^> 자동으로 열리는 브라우저에 붙여넣기 -^> Authorize 클릭.
 echo.
 call gh auth login --web
-call gh auth status >nul 2>&1
-if not errorlevel 1 set "AUTH_STATUS=로그인됨"
+call :CHECK_AUTH
 goto :WIZ_STEP2
 :WIZ_LOGGEDIN
 echo       이미 로그인되어 있습니다. 좋아요!
@@ -1371,4 +1379,18 @@ echo.
 echo   이용해 주셔서 감사합니다.
 echo.
 endlocal
+exit /b 0
+
+REM AUTH_STATUS follows the active account; AUTH_STALE=1 when another stored login has expired.
+:CHECK_AUTH
+set "AUTH_STATUS=로그인 안 됨"
+set "AUTH_STALE=0"
+gh auth status --active <nul >nul 2>&1 && goto :AUTH_ACTIVE_OK
+REM An old gh has no --active: only then judge by the plain status.
+gh auth status --help <nul 2>nul | findstr /c:"--active" >nul && exit /b 0
+gh auth status <nul >nul 2>&1 && set "AUTH_STATUS=로그인됨"
+exit /b 0
+:AUTH_ACTIVE_OK
+set "AUTH_STATUS=로그인됨"
+gh auth status <nul >nul 2>&1 || set "AUTH_STALE=1"
 exit /b 0
