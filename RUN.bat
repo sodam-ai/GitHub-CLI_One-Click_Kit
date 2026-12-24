@@ -68,6 +68,8 @@ echo ============================================
 for /f "tokens=*" %%i in ('gh --version 2^>nul') do echo   %%i
 echo   로그인 상태: !AUTH_STATUS!
 if "!AUTH_STALE!"=="1" echo   [안내] 로그인이 만료된 계정이 있습니다. [16] 문제 해결 을 확인하세요.
+if defined REPO_BAD echo   [안내] 저장소 형식이 올바르지 않습니다. owner/repo 처럼 입력해 주세요.
+set "REPO_BAD="
 echo ============================================
 echo.
 echo   --- 기본 ---
@@ -104,13 +106,15 @@ echo.
 set "MC="
 set /p "MC=  선택 [0-17]: "
 :DISPATCH
+set "NEXT_MENU="
+if "!MC!"=="3" set "NEXT_MENU=PR_MENU"
+if "!MC!"=="4" set "NEXT_MENU=ISSUE_MENU"
+if "!MC!"=="6" set "NEXT_MENU=RELEASE_MENU"
+if "!MC!"=="7" set "NEXT_MENU=WORKFLOW_MENU"
+if defined NEXT_MENU goto :REPO_GATE
 if "!MC!"=="1" goto :AUTH_MENU
 if "!MC!"=="2" goto :REPO_MENU
-if "!MC!"=="3" goto :PR_MENU
-if "!MC!"=="4" goto :ISSUE_MENU
 if "!MC!"=="5" goto :GIST_MENU
-if "!MC!"=="6" goto :RELEASE_MENU
-if "!MC!"=="7" goto :WORKFLOW_MENU
 if "!MC!"=="8" goto :SSH_MENU
 if "!MC!"=="9" goto :EXT_MENU
 if "!MC!"=="10" goto :CONFIG_MENU
@@ -126,6 +130,15 @@ echo.
 echo   [안내] 0 부터 17 사이의 번호를 입력해 주세요.
 pause
 goto :MAIN_MENU
+
+REM PR, issue, release and workflow work on one repository, kept in GH_REPO for gh.
+REM It is asked only when GH_REPO is unset; [R] in those menus asks again.
+:REPO_GATE
+if defined GH_REPO goto :!NEXT_MENU!
+:REPO_CHANGE
+call :ASK_REPO
+if errorlevel 1 goto :MAIN_MENU
+goto :!NEXT_MENU!
 
 REM =============================================
 :AUTH_MENU
@@ -355,7 +368,7 @@ echo ============================================
 echo   풀 리퀘스트 작업 [Pull Request]
 echo ============================================
 echo   코드 변경 제안을 만들고 검토하고 합칩니다.
-echo   !REPO_CTX!
+echo   대상 저장소: !GH_REPO!
 echo ============================================
 echo.
 echo   [1] PR 목록         [7] PR 다시 열기
@@ -365,12 +378,13 @@ echo   [4] PR 체크아웃    [10] 검토 준비완료 표시
 echo   [5] PR 병합 [merge][11] PR 리뷰
 echo   [6] PR 닫기        [12] PR 검사 [checks]
 echo.
+echo   [R] 저장소 바꾸기
 echo   [0] 뒤로
 echo.
 set "CH="
 set /p "CH=  선택 [0-12]: "
 if "!CH!"=="1" ( echo. & call gh pr list & echo. & pause & goto :PR_MENU )
-if "!CH!"=="2" ( echo. & call gh pr create & echo. & pause & goto :PR_MENU )
+if "!CH!"=="2" goto :PR_CREATE
 if "!CH!"=="9" ( echo. & call gh pr status & echo. & pause & goto :PR_MENU )
 if "!CH!"=="3" goto :PR_INPUT_VIEW
 if "!CH!"=="4" goto :PR_INPUT_CO
@@ -381,6 +395,7 @@ if "!CH!"=="8" goto :PR_INPUT_DIFF
 if "!CH!"=="10" goto :PR_INPUT_READY
 if "!CH!"=="11" goto :PR_INPUT_REVIEW
 if "!CH!"=="12" goto :PR_INPUT_CHECKS
+if /i "!CH!"=="r" goto :REPO_CHANGE
 if "!CH!"=="0" goto :MAIN_MENU
 goto :PR_MENU
 
@@ -392,11 +407,21 @@ if not "!V!"=="" call gh pr view "!V!"
 echo.
 pause
 goto :PR_MENU
+:PR_CREATE
+call :PR_FOLDER
+if errorlevel 1 goto :PR_FOLDER_DONE
+call gh pr create
+goto :PR_FOLDER_LEAVE
 :PR_INPUT_CO
-echo.
+call :PR_FOLDER
+if errorlevel 1 goto :PR_FOLDER_DONE
 set "V="
 set /p "V=  체크아웃할 PR 번호 입력: "
 if not "!V!"=="" call gh pr checkout "!V!"
+:PR_FOLDER_LEAVE
+popd
+set "GH_REPO=!PICKED_REPO!"
+:PR_FOLDER_DONE
 echo.
 pause
 goto :PR_MENU
@@ -465,7 +490,7 @@ echo ============================================
 echo   이슈 작업 [Issue]
 echo ============================================
 echo   할 일/버그/문의 등 이슈를 만들고 관리합니다.
-echo   !REPO_CTX!
+echo   대상 저장소: !GH_REPO!
 echo ============================================
 echo.
 echo   [1] 이슈 목록        [7] 댓글 달기
@@ -475,6 +500,7 @@ echo   [4] 이슈 닫기       [10] 이슈 이동 [transfer]
 echo   [5] 이슈 다시 열기  [11] 라벨 관리
 echo   [6] 이슈 수정
 echo.
+echo   [R] 저장소 바꾸기
 echo   [0] 뒤로
 echo.
 set "CH="
@@ -490,6 +516,7 @@ if "!CH!"=="7" goto :ISS_COMMENT
 if "!CH!"=="9" goto :ISS_PIN
 if "!CH!"=="10" goto :ISS_TRANSFER
 if "!CH!"=="11" goto :ISS_LABEL
+if /i "!CH!"=="r" goto :REPO_CHANGE
 if "!CH!"=="0" goto :MAIN_MENU
 goto :ISSUE_MENU
 
@@ -674,12 +701,13 @@ echo ============================================
 echo   릴리스 작업 [Release]
 echo ============================================
 echo   배포 버전을 만들고 파일을 올리고 내려받습니다.
-echo   !REPO_CTX!
+echo   대상 저장소: !GH_REPO!
 echo ============================================
 echo.
 echo   [1] 목록   [2] 만들기  [3] 보기
 echo   [4] 내려받기  [5] 수정  [6] 삭제 [주의]
 echo.
+echo   [R] 저장소 바꾸기
 echo   [0] 뒤로
 echo.
 set "CH="
@@ -690,6 +718,7 @@ if "!CH!"=="3" goto :REL_VIEW
 if "!CH!"=="4" goto :REL_DL
 if "!CH!"=="5" goto :REL_EDIT
 if "!CH!"=="6" goto :REL_DEL
+if /i "!CH!"=="r" goto :REPO_CHANGE
 if "!CH!"=="0" goto :MAIN_MENU
 goto :RELEASE_MENU
 :REL_CREATE
@@ -745,7 +774,7 @@ echo ============================================
 echo   워크플로 / GitHub Actions
 echo ============================================
 echo   자동화 작업의 실행 기록을 보고 다시 실행합니다.
-echo   !REPO_CTX!
+echo   대상 저장소: !GH_REPO!
 echo ============================================
 echo.
 echo   [1] 실행 목록     [6] 워크플로 목록
@@ -754,6 +783,7 @@ echo   [3] 실행 실시간보기 [8] 결과물 내려받기
 echo   [4] 실패만 재실행  [9] 로그 보기
 echo   [5] 실행 취소
 echo.
+echo   [R] 저장소 바꾸기
 echo   [0] 뒤로
 echo.
 set "CH="
@@ -767,6 +797,7 @@ if "!CH!"=="5" goto :WF_CANCEL
 if "!CH!"=="7" goto :WF_RUN
 if "!CH!"=="8" goto :WF_DL
 if "!CH!"=="9" goto :WF_LOG
+if /i "!CH!"=="r" goto :REPO_CHANGE
 if "!CH!"=="0" goto :MAIN_MENU
 goto :WORKFLOW_MENU
 :WF_VIEW
@@ -1395,6 +1426,74 @@ echo   이용해 주셔서 감사합니다.
 echo.
 endlocal
 exit /b 0
+
+REM Sets GH_REPO from typed OWNER/REPO or HOST/OWNER/REPO; errorlevel 1 when blank or malformed.
+REM The text is untrusted: it is used nowhere until findstr has accepted it as a whole.
+REM The letters are listed one by one because findstr ranges such as a-z match more than that.
+:ASK_REPO
+echo.
+echo   어느 저장소에서 작업할까요? 예: owner/repo
+echo   그냥 Enter 를 누르면 메인 메뉴로 돌아갑니다.
+set "GHKIT_IN="
+set /p "GHKIT_IN=  저장소 입력: "
+if not defined GHKIT_IN exit /b 1
+REM Two checks, because findstr runs out of memory on several long character lists: first
+REM every character, then the shape.
+set "C=[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_./-]"
+set "P=[^/][^/]*"
+set GHKIT_IN| findstr /r /x /c:"GHKIT_IN=%C%*" >nul || goto :ASK_REPO_BAD
+set GHKIT_IN| findstr /r /x /c:"GHKIT_IN=%P%/%P%" /c:"GHKIT_IN=%P%/%P%/%P%" >nul && goto :ASK_REPO_OK
+:ASK_REPO_BAD
+set "REPO_BAD=1"
+exit /b 1
+:ASK_REPO_OK
+set "GH_REPO=!GHKIT_IN!"
+exit /b 0
+
+REM PR create and checkout change local files, so they run in the user's project folder.
+REM Success: inside that folder (pushd) with GH_REPO empty, so gh follows the folder;
+REM the caller does popd and puts PICKED_REPO back. errorlevel 1: nothing is left changed.
+:PR_FOLDER
+set "PICKED_REPO=!GH_REPO!"
+echo.
+echo   이 작업은 내 PC 의 프로젝트 폴더에서 실행합니다.
+set "PROJ="
+set /p "PROJ=  프로젝트 폴더 경로 입력: "
+if defined PROJ set "PROJ=!PROJ:"=!"
+if not defined PROJ goto :PR_FOLDER_CANCEL
+REM Never start a gh or git that merely lies in the folder we are about to enter.
+set "NoDefaultCurrentDirectoryInExePath=1"
+pushd "!PROJ!" 2>nul || goto :PR_FOLDER_NOT_GIT
+git rev-parse --git-dir >nul 2>&1 || ( popd & goto :PR_FOLDER_NOT_GIT )
+set "GH_REPO="
+set "FOLDER_REPO="
+for /f "delims=" %%r in ('gh repo view --json nameWithOwner --jq .nameWithOwner 2^>nul') do set "FOLDER_REPO=%%r"
+if not defined FOLDER_REPO goto :PR_FOLDER_UNKNOWN
+echo.
+echo   이 폴더의 저장소: !FOLDER_REPO!
+if /i "!FOLDER_REPO!"=="!PICKED_REPO!" exit /b 0
+if /i "github.com/!FOLDER_REPO!"=="!PICKED_REPO!" exit /b 0
+echo.
+echo   [주의] 고른 저장소 !PICKED_REPO! 와 다릅니다.
+echo          계속하면 이 폴더의 저장소에서 실행합니다.
+set "OK="
+set /p "OK=  계속할까요? [y/N]: "
+if /i "!OK!"=="y" exit /b 0
+popd
+set "GH_REPO=!PICKED_REPO!"
+:PR_FOLDER_CANCEL
+echo   취소되었습니다.
+exit /b 1
+:PR_FOLDER_UNKNOWN
+popd
+set "GH_REPO=!PICKED_REPO!"
+echo   [안내] 이 폴더의 GitHub 저장소를 확인하지 못했습니다.
+echo          GitHub 에 연결된 폴더인지, 로그인되어 있는지 확인해 주세요.
+exit /b 1
+:PR_FOLDER_NOT_GIT
+echo   [안내] git 저장소 폴더가 아니거나 폴더를 열 수 없습니다.
+echo          git 이 설치되어 있는지도 확인해 주세요.
+exit /b 1
 
 REM AUTH_STATUS follows the active account; AUTH_STALE=1 when another stored login has expired.
 :CHECK_AUTH

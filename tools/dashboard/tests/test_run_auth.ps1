@@ -105,8 +105,10 @@ for ($n = 1; $n -le 17; $n++) {
         17 { "3`r`nx0`r`n" }
         default { "0`r`n0`r`n" }
     }
-    $r = Invoke-Run $sb "--menu $n" @{ FAKE_ACCOUNTS=$healthy } $stdin
-    $typed = Invoke-Run $sb '' @{ FAKE_ACCOUNTS=$healthy } "$n`r`n$stdin"
+    # GH_REPO: menus 3, 4, 6 and 7 would otherwise ask for a repository first
+    $envTable = @{ FAKE_ACCOUNTS=$healthy; GH_REPO='me/app' }
+    $r = Invoke-Run $sb "--menu $n" $envTable $stdin
+    $typed = Invoke-Run $sb '' $envTable "$n`r`n$stdin"
     # typing N prints the main menu once more than jumping does, nothing else differs
     $ok = $found.Success -and (Get-Head $r).Contains($found.Groups[1].Value) -and $r.code -eq 0 -and
         ($mainErr + $r.err) -ceq $typed.err

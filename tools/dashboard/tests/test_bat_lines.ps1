@@ -74,9 +74,15 @@ foreach ($cp in 949, 65001) {
 
     for ($n = 1; $n -le $labels.Count; $n++) {
         $stdin = if ($n -eq 15) { "back`r`n0`r`n" } else { "0`r`n0`r`n" }
-        $r = Invoke-At $sb $cp 'RUN.bat' "--menu $n" @{ FAKE_ACCOUNTS=$healthy } $stdin
+        $r = Invoke-At $sb $cp 'RUN.bat' "--menu $n" @{ FAKE_ACCOUNTS=$healthy; GH_REPO='me/app' } $stdin
         Test-Screen $r 'RUN.bat' "$cp --menu $n" "^:$($labels[$n - 1])`$", '^set /p'
     }
+    # the repository question, and the project folder of PR create with a different repository
+    $r = Invoke-At $sb $cp 'RUN.bat' '--menu 3' @{ FAKE_ACCOUNTS=$healthy } "me/app`r`n0`r`n0`r`n"
+    Test-Screen $r 'RUN.bat' "$cp repository question" '^:ASK_REPO$', '^set /p'
+    New-Item -ItemType Directory -Path "$($sb.Root)\proj\.git" -Force | Out-Null
+    $r = Invoke-At $sb $cp 'RUN.bat' '--menu 3' @{ GH_REPO='me/app'; FAKE_FOLDER_REPO='me/other' } "2`r`n$($sb.Root)\proj`r`nn`r`nx0`r`n0`r`n"
+    Test-Screen $r 'RUN.bat' "$cp project folder" '^:PR_FOLDER$', '^:PR_FOLDER_CANCEL$'
     $r = Invoke-At $sb $cp 'RUN.bat' '--menu 16' @{ FAKE_ACCOUNTS=$healthy } "n`r`nx0`r`n"
     Test-Screen $r 'RUN.bat' "$cp --menu 16" '^:DIAGNOSE$', '^set /p'
     $r = Invoke-At $sb $cp 'RUN.bat' '--menu 17' @{ FAKE_ACCOUNTS=$healthy } "3`r`nx0`r`n"

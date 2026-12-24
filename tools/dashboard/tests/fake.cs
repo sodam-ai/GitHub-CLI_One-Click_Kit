@@ -27,7 +27,10 @@ public static class Fake
         BinDir = Path.GetDirectoryName(self);
         string name = Path.GetFileNameWithoutExtension(self).ToLowerInvariant();
         Console.OutputEncoding = new UTF8Encoding(false);
-        Log(name + " " + string.Join(" ", args));
+        // "gh [owner/repo] ..." records the GH_REPO the program was started with.
+        string repo = Environment.GetEnvironmentVariable("GH_REPO");
+        string tag = string.IsNullOrEmpty(repo) ? "" : " [" + repo + "]";
+        Log(name + (name == "gh" ? tag : "") + " " + string.Join(" ", args));
 
         if (name == "gh") return Gh(args);
         if (name == "winget") return Winget(args);
@@ -134,6 +137,15 @@ public static class Fake
             return 0;
         }
         if (args.Length > 1 && args[1] == "list") return JsonList(args[0]);
+        // FAKE_FOLDER_REPO is the repository of the folder gh runs in.
+        if (args[0] == "repo" && Has(args, "view") && Has(args, "nameWithOwner"))
+        {
+            string folder = Environment.GetEnvironmentVariable("FAKE_FOLDER_REPO");
+            if (string.IsNullOrEmpty(folder)) return 1;
+            Console.WriteLine(folder);
+        }
+        if (args[0] == "pr" && (Has(args, "create") || Has(args, "checkout")))
+            Log("cwd " + Directory.GetCurrentDirectory());
         return 0;
     }
 
