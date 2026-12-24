@@ -26,15 +26,14 @@ cd /d "!SCRIPT_DIR!"
 
 REM === 실행 방식 ===
 REM   --gui <확인문구> <backup|nobackup> : 질문 없이 실행하고 ##STEP 줄로 결과를 알립니다.
-REM   --classic 또는 인자 없음             : 질문하면서 진행합니다.
+REM   --classic 또는 인자 없음             : Y 키 한 번으로 확인합니다. 설정은 항상 백업합니다.
 REM   종료 코드: 0=완료, 2=확인 없음, 3=gh 미설치, 4=백업 실패, 5=gh 남음
 set "GUI="
 set "CONFIRM="
-set "DO_BACKUP=0"
+set "DO_BACKUP=1"
 if /i not "%~1"=="--gui" goto :ARGS_DONE
 set "GUI=1"
 set "CONFIRM=%~2"
-set "DO_BACKUP=1"
 if /i "%~3"=="nobackup" set "DO_BACKUP=0"
 :ARGS_DONE
 
@@ -65,29 +64,24 @@ echo   --- 현재 로그인 상태 ---
 call gh auth status 2>nul
 echo.
 
-REM === 설정 백업 여부 확인 ===
-set "HAS_CONFIG="
-call :FOR_CONFIGS MARK_CONFIG
-if defined HAS_CONFIG (
-    echo   [안내] gh 설정 파일을 찾았습니다.
-    set "BC="
-    set /p "BC=  제거하기 전에 설정을 백업할까요? [y/N]: "
-    if /i "!BC!"=="y" set "DO_BACKUP=1"
-    echo.
-)
-
 REM === 최종 확인 ===
 echo ============================================
 echo   [경고] 아래 작업이 진행됩니다:
 echo     1. 모든 GitHub 계정에서 로그아웃
 echo     2. GitHub CLI 제거
 echo     3. gh 설정과 캐시 데이터 삭제
+echo   설정은 지우기 전에 키트 폴더의 gh-config-backup 에 백업합니다.
+echo   백업에 실패하면 아무것도 지우지 않습니다.
 echo ============================================
 echo.
-set /p "CONFIRM=  제거하려면 YES 를 입력하세요: "
+REM Y 키로만 진행합니다. N 이거나 키를 읽지 못하면 취소합니다.
+choice /c YN /n /m "  제거하려면 Y, 취소하려면 N 키를 누르세요 [영문 입력 상태, 한/영 키]: "
+if "!errorlevel!"=="1" goto :CONFIRMED
+goto :CANCELLED
 
 :CHECK_CONFIRM
 if /i "!CONFIRM!"=="YES" goto :CONFIRMED
+:CANCELLED
 echo.
 echo   제거를 취소했습니다.
 echo.
@@ -254,10 +248,6 @@ if defined GH_CONFIG_DIR ( set "SRC=!GH_CONFIG_DIR!" & call :%1 )
 if defined XDG_CONFIG_HOME ( set "SRC=!XDG_CONFIG_HOME!\gh" & call :%1 )
 if defined APPDATA ( set "SRC=!APPDATA!\GitHub CLI" & call :%1 )
 if defined USERPROFILE ( set "SRC=!USERPROFILE!\.config\gh" & call :%1 )
-exit /b 0
-
-:MARK_CONFIG
-if exist "!SRC!\" set "HAS_CONFIG=1"
 exit /b 0
 
 :BACKUP_ONE

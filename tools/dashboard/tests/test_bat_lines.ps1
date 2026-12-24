@@ -61,6 +61,9 @@ function Test-Screen($r, [string]$batName, [string]$name, [string[]]$ranges) {
     Assert-Equal (@($missing | Where-Object { $_ }) -join '; ') '' "$name`: every line is shown"
 }
 
+# the name of the Korean/English key, printed by every one-key prompt
+$hangulKey = -join ([char]0xD55C, [char]0x002F, [char]0xC601)
+
 $labels = 'AUTH_MENU','REPO_MENU','PR_MENU','ISSUE_MENU','GIST_MENU','RELEASE_MENU','WORKFLOW_MENU',
     'SSH_MENU','EXT_MENU','CONFIG_MENU','SEARCH_MENU','CODESPACE_MENU','API_MENU','VERSION_MENU',
     'DIRECT_CMD'
@@ -81,20 +84,29 @@ foreach ($cp in 949, 65001) {
     $r = Invoke-At $sb $cp 'RUN.bat' '--menu 3' @{ FAKE_ACCOUNTS=$healthy } "me/app`r`n0`r`n0`r`n"
     Test-Screen $r 'RUN.bat' "$cp repository question" '^:ASK_REPO$', '^set /p'
     New-Item -ItemType Directory -Path "$($sb.Root)\proj\.git" -Force | Out-Null
-    $r = Invoke-At $sb $cp 'RUN.bat' '--menu 3' @{ GH_REPO='me/app'; FAKE_FOLDER_REPO='me/other' } "2`r`n$($sb.Root)\proj`r`nn`r`nx0`r`n0`r`n"
+    $r = Invoke-At $sb $cp 'RUN.bat' '--menu 3' @{ GH_REPO='me/app'; FAKE_FOLDER_REPO='me/other' } "2`r`n$($sb.Root)\proj`r`nn`r`n0`r`n0`r`n"
     Test-Screen $r 'RUN.bat' "$cp project folder" '^:PR_FOLDER$', '^:PR_FOLDER_CANCEL$'
-    $r = Invoke-At $sb $cp 'RUN.bat' '--menu 16' @{ FAKE_ACCOUNTS=$healthy } "n`r`nx0`r`n"
+    $r = Invoke-At $sb $cp 'RUN.bat' '--menu 16' @{ FAKE_ACCOUNTS=$healthy } "n`r`n0`r`n"
     Test-Screen $r 'RUN.bat' "$cp --menu 16" '^:DIAGNOSE$', '^set /p'
-    $r = Invoke-At $sb $cp 'RUN.bat' '--menu 17' @{ FAKE_ACCOUNTS=$healthy } "3`r`nx0`r`n"
-    Test-Screen $r 'RUN.bat' "$cp --menu 17" '^:WIZ_LOGGEDIN$', '^:WIZ_CLONE$', '^:WIZ_DONE$', '^pause'
-    $r = Invoke-At $sb $cp 'RUN.bat' '--menu 17' @{} "y`r`n2`r`nx0`r`n"
-    Test-Screen $r 'RUN.bat' "$cp --menu 17, logged out" '^:WIZARD$', '^:WIZ_LOGGEDIN$', '^:WIZ_STEP2$', '^:WIZ_CLONE$', '^:WIZ_CREATE$', '^pause'
+    $r = Invoke-At $sb $cp 'RUN.bat' '--menu 17' @{ FAKE_ACCOUNTS=$healthy } "3`r`n0`r`n"
+    Test-Screen $r 'RUN.bat' "$cp --menu 17" '^:WIZ_LOGGEDIN$', '^:WIZ_CLONE$', '^:WIZ_DONE$', '^goto :MAIN_MENU'
+    $r = Invoke-At $sb $cp 'RUN.bat' '--menu 17' @{} "2`r`n0`r`n"
+    Test-Screen $r 'RUN.bat' "$cp --menu 17, logged out" '^:WIZARD$', '^:WIZ_LOGGEDIN$', '^:WIZ_STEP2$', '^:WIZ_CLONE$', '^:WIZ_CREATE$', '^goto :MAIN_MENU'
+
+    # a one-key prompt of RUN.bat comes out whole on this code page too
+    $r = Invoke-At $sb $cp 'RUN.bat' '--menu 5' @{ FAKE_ACCOUNTS=$healthy } "6`r`nabc`r`nn0`r`n0`r`n"
+    Assert-True ($r.err -eq '' -and $r.out.Contains($hangulKey)) "$cp delete prompt is shown"
+
+    # INSTALL.bat: already installed, nothing typed
+    $sb = New-BatSandbox
+    $r = Invoke-At $sb $cp 'INSTALL.bat' '' @{} ''
+    Assert-True ($r.err -eq '' -and $r.code -eq 0 -and $r.out.Contains($hangulKey)) "$cp installed: the update prompt is shown"
 
     # INSTALL.bat: gh missing and no admin rights, so all five steps run (with the fake winget)
     $sb = New-BatSandbox
     Rename-Item -LiteralPath "$($sb.Bin)\gh.exe" -NewName 'gh.exe.removed'
-    $r = Invoke-At $sb $cp 'INSTALL.bat' '' @{ FAKE_NET_EXIT='2' } "2`r`nn`r`nx"
-    Test-Screen $r 'INSTALL.bat' "$cp install" '^cd /d', '^set /p "ADM', '^:ADMIN_OK$', '^if "!HAS_WINGET!"', '^:PM_FOUND$', '^pause'
+    $r = Invoke-At $sb $cp 'INSTALL.bat' '' @{ FAKE_NET_EXIT='2' } ''
+    Test-Screen $r 'INSTALL.bat' "$cp install" '^cd /d', '^if errorlevel 1 goto', '^:NOT_INSTALLED$', '^if "!HAS_WINGET!"', '^:PM_FOUND$', '^:OPEN_RUN$', '^:OPEN_RUN$', '^exit'
     Assert-Equal $r.code 0 "$cp install: exit code"
     $log = [IO.File]::ReadAllText($sb.FakeLog)
     Assert-True ($log -match '(?m)^winget install' -and $log -notmatch '(?m)^powershell') "$cp install: fake winget only"
@@ -105,16 +117,17 @@ foreach ($cp in 949, 65001) {
     # UNINSTALL.bat: done, cancelled, removal failed, backup failed
     $sb = New-BatSandbox
     Remove-Item -LiteralPath "$($sb.Bin)\powershell.exe"
-    $r = Invoke-At $sb $cp 'UNINSTALL.bat' '' @{ FAKE_ACCOUNTS=$healthy } "n`r`nno`r`nx"
+    $r = Invoke-At $sb $cp 'UNINSTALL.bat' '' @{ FAKE_ACCOUNTS=$healthy } 'nx'
     Test-Screen $r 'UNINSTALL.bat' "$cp uninstall cancelled" '^:ARGS_DONE$', '^:CONFIRMED$'
-    $r = Invoke-At $sb $cp 'UNINSTALL.bat' '' @{ FAKE_ACCOUNTS=$healthy; FAKE_WINGET_FAIL='1' } "y`r`nYES`r`nx"
+    Assert-True ($r.out.Contains($hangulKey)) "$cp uninstall prompt is shown"
+    $r = Invoke-At $sb $cp 'UNINSTALL.bat' '' @{ FAKE_ACCOUNTS=$healthy; FAKE_WINGET_FAIL='1' } 'yx'
     Test-Screen $r 'UNINSTALL.bat' "$cp uninstall failed" '^:CONFIRMED$', '^:REMOVED$'
     Assert-Equal $r.code 5 "$cp uninstall failed: exit code"
-    $r = Invoke-At $sb $cp 'UNINSTALL.bat' '' @{} "y`r`nYES`r`nx"
+    $r = Invoke-At $sb $cp 'UNINSTALL.bat' '' @{} 'yx'
     Test-Screen $r 'UNINSTALL.bat' "$cp uninstall done" '^:CONFIRMED$', '^:CHECK_REMOVED$', '^:REMOVED$', '^:BACKUP_FAILED$'
     $sb = New-Sandbox
     [IO.File]::WriteAllText("$($sb.Kit)\gh-config-backup", 'x')
-    $r = Invoke-At $sb $cp 'UNINSTALL.bat' '' @{} "y`r`nYES`r`nx"
+    $r = Invoke-At $sb $cp 'UNINSTALL.bat' '' @{} 'yx'
     Test-Screen $r 'UNINSTALL.bat' "$cp backup failed" '^:BACKUP_FAILED$', '^exit'
 }
 

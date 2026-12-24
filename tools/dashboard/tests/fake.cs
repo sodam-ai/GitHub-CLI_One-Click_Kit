@@ -41,6 +41,7 @@ public static class Fake
         if (name == "robocopy") return Code("FAKE_ROBOCOPY_EXIT");
         if (name == "findstr") return Code("FAKE_FINDSTR_EXIT");
         if (name == "net") return Code("FAKE_NET_EXIT");
+        if (name == "ping") return Code("FAKE_PING_EXIT");
         if (name == "msiexec") return Msiexec(args);
         if (name == "powershell") return Powershell(args);
         return 0;
@@ -286,6 +287,14 @@ public static class Fake
         }
         if (args[0] == "auth" && args.Length > 1)
         {
+            // Help never logs anyone in. An old gh has no --clipboard.
+            if (args[1] == "login" && Has(args, "--help"))
+            {
+                Console.WriteLine("FLAGS");
+                if (!Flag("FAKE_OLD_GH")) Console.WriteLine("  -c, --clipboard   Copy one-time OAuth device code to clipboard");
+                Console.WriteLine("  -w, --web         Open a browser to authenticate");
+                return 0;
+            }
             if (args[1] == "status") return AuthStatus(args);
             if (args[1] == "logout") return AuthLogout(args);
             if (args[1] == "switch") File.WriteAllText(StateFile("switched"), "");

@@ -22,7 +22,7 @@ $CleanVars = 'GH_CONFIG_DIR','XDG_CONFIG_HOME','GH_TOKEN','GITHUB_TOKEN','GH_ENT
     'FAKE_LOGOUT_EXIT','FAKE_ROBOCOPY_EXIT','FAKE_FINDSTR_EXIT','FAKE_NET_EXIT',
     'FAKE_WINGET_FAIL','FAKE_WINGET_SLEEP','FAKE_JSON_DIR','FAKE_FOLDER_REPO','FAKE_DOWNLOAD_FAIL',
     'FAKE_WINGET_EXIT','FAKE_WINGET_NO_GH','FAKE_MSIEXEC_EXIT','FAKE_GH_VERSION_EXIT','SCOOP','SCOOP_GLOBAL',
-    'FAKE_POWERSHELL_EXIT','FAKE_MSI_FILE','FAKE_MSI_LINK','MSIPATH','MSIRAN',
+    'FAKE_POWERSHELL_EXIT','FAKE_MSI_FILE','FAKE_MSI_LINK','MSIPATH','MSIRAN','FAKE_PING_EXIT',
     # A real PC does not set this; a tool shell may, and would then hide that a bat does not.
     'NoDefaultCurrentDirectoryInExePath'
 
@@ -70,6 +70,14 @@ function Copy-Kit([string]$dest) {
     foreach ($bat in Get-ChildItem -LiteralPath $dest -Filter *.bat -Recurse) {
         $text = [IO.File]::ReadAllText($bat.FullName)
         $text = $text -replace 'chcp 65001 >nul(?! <nul)', 'chcp 65001 >nul <nul'
+        # INSTALL.bat opens RUN.bat and the download page by itself. In a copy, "start" only
+        # leaves a mark, so that no test can ever open a window or a browser.
+        if ($bat.Name -eq 'INSTALL.bat') {
+            $text = [regex]::Replace($text, '(?m)^(\s*)start ""', '$1echo ##OPENED')
+            if ($text -match '(?m)^(?!\s*REM\b).*\bstart ""' -or $text -match '(?m)^\s*start\s') {
+                throw 'SANDBOX GUARD: INSTALL.bat can still open something'
+            }
+        }
         [IO.File]::WriteAllText($bat.FullName, $text, $utf8)
     }
 }

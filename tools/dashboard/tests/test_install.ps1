@@ -45,9 +45,9 @@ function New-InstallSandbox([switch]$ShippedSigner) {
     foreach ($n in 'net.exe', 'powershell.exe', 'ping.exe') { Copy-Fake $box (Join-Path $box.Bin $n) }
     Copy-Item -LiteralPath $guiFake -Destination (Join-Path $box.Bin 'msiexec.exe')
     New-Item -ItemType Directory -Path (Join-Path $box.Root 'temp') | Out-Null
-    # Nothing may open (browser, RUN.bat): every "start" in the copy only leaves a mark.
+    # Nothing may open (browser, RUN.bat): testlib already turned every "start" of the copy into a mark.
     $bat = Join-Path $box.Kit 'INSTALL.bat'
-    $text = [regex]::Replace([IO.File]::ReadAllText($bat), '(?m)^(\s*)start ""', '$1echo ##OPENED')
+    $text = [IO.File]::ReadAllText($bat)
     if ($text -match '(?m)^\s*start\s') { throw 'SANDBOX GUARD: INSTALL.bat can still open something' }
     if (-not $ShippedSigner) {
         $want = [regex]::Match($text, '\$want=(.+? -f \$q);')
@@ -259,12 +259,23 @@ foreach ($code in '1', '1602', '1603', '199999', '-1073741502') {
 }
 foreach ($code in '0', '3010', '1603') {
     $sb = New-MsiSandbox
-    $r = Invoke-Install $sb @{ FAKE_MSIEXEC_EXIT=$code } '--classic' "`r`nn`r`nx"
+    $r = Invoke-Install $sb @{ FAKE_MSIEXEC_EXIT=$code } '--classic' 'x'
     Assert-Equal $r.code 0 "classic msiexec $code`: goes on as before"
     Assert-Equal $r.out.Contains($errorWord) ($code -eq '1603') "classic msiexec $code`: warns only about a failure"
     if ($code -eq '1603') { Assert-True ($r.out.Contains("$errorWord $code")) 'classic msiexec 1603: the code is shown' }
     Assert-True ((Get-Log $sb) -match $locked) "classic msiexec $code`: the file cannot be changed while it runs"
+    Assert-Equal $r.out.Contains('##OPENED') ($code -ne '1603') "classic msiexec $code`: opens RUN.bat unless it failed"
 }
+
+# the installer fails but an older gh is there: the warning stays on screen, RUN.bat does not open
+$sb = New-InstallSandbox
+Copy-Fake $sb (Get-PfGh $sb)
+Remove-Fake $sb 'gh.exe'
+Remove-Fake $sb 'winget.exe'
+$r = Invoke-Install $sb @{ FAKE_MSIEXEC_EXIT='1603' } '--classic' 'x'
+$ghFound = '[' + (Get-Text 0xD655,0xC778,0xB428) + ']'
+Assert-True ($r.out.Contains($ghFound)) 'classic msiexec 1603 over an old gh: the old gh is found'
+Assert-True ($r.code -eq 0 -and $r.out.Contains("$errorWord 1603") -and $r.out -match '\. \. \.' -and -not $r.out.Contains('##OPENED')) 'classic msiexec 1603 over an old gh: waits'
 
 $sb = New-MsiSandbox
 [IO.File]::WriteAllText("$($sb.Root)\temp\gh_latest_amd64.msi", 'left from before')
@@ -291,7 +302,7 @@ foreach ($taken in "ghkit-msi-fixed-$arch.msi", "ghkit-msi-fixed-$arch.msi.ran")
         $sb = New-FixedNameSandbox
         $file = "$($sb.Root)\temp\$taken"
         [IO.File]::WriteAllText($file, 'not from the kit')
-        $r = Invoke-Install $sb @{} $mode $(if ($mode -eq '--gui') { '' } else { "`r`nx" })
+        $r = Invoke-Install $sb @{} $mode $(if ($mode -eq '--gui') { '' } else { 'x' })
         Assert-Equal $r.code $(if ($mode -eq '--gui') { 3 } else { 2 }) "$mode, $taken taken: exit"
         Assert-True ((Test-Path -LiteralPath $file) -and [IO.File]::ReadAllText($file) -eq 'not from the kit') "$mode, $taken taken: left as it was"
         Assert-Equal (Get-TempLeft $sb) 1 "$mode, $taken taken: nothing added"
@@ -347,7 +358,7 @@ foreach ($case in @(@('other publisher', $signed), @('unsigned file', $null))) {
     Assert-Equal (Get-TempLeft $sb) 0 "$what`: file removed"
 
     $sb = New-MsiSandbox -ShippedSigner
-    $r = Invoke-Install $sb @{ FAKE_MSI_FILE=$file } '--classic' "`r`nx"
+    $r = Invoke-Install $sb @{ FAKE_MSI_FILE=$file } '--classic' 'x'
     Assert-Equal $r.code 2 "classic, $what`: exit 2"
     Assert-True ((Get-Log $sb) -notmatch '(?m)^msiexec ') "classic, $what`: msiexec never runs"
     Assert-True ($r.out.Contains($link) -and (Get-Steps $r) -eq '') "classic, $what`: manual link, no markers"
@@ -365,7 +376,7 @@ foreach ($code in '1', '3010', '-1073741502') {
     Assert-Equal (Get-TempLeft $sb) 0 "PowerShell ends with $code`: file removed"
 
     $sb = New-MsiSandbox
-    $r = Invoke-Install $sb @{ FAKE_POWERSHELL_EXIT=$code } '--classic' "`r`nx"
+    $r = Invoke-Install $sb @{ FAKE_POWERSHELL_EXIT=$code } '--classic' 'x'
     Assert-Equal $r.code 2 "classic, PowerShell ends with $code`: exit 2"
     Assert-True ($r.out.Contains($link)) "classic, PowerShell ends with $code`: manual link"
 }
@@ -422,21 +433,21 @@ Assert-True ([IO.File]::ReadAllText((Join-Path $KitRoot 'INSTALL.bat')) -notmatc
 # no branch of the gui part asks, pauses or opens anything
 $source = [IO.File]::ReadAllText((Join-Path $KitRoot 'INSTALL.bat'))
 $from = $source.IndexOf("`r`n:GUI_INSTALL`r`n")
-Assert-True ($from -ge 0 -and $source.Substring($from) -notmatch '(?m)^\s*(pause|set /p|start)\b') 'gui part has no pause, set /p or start'
+Assert-True ($from -ge 0 -and $source.Substring($from) -notmatch '(?m)^\s*(pause|set /p|start|choice)\b') 'gui part has no pause, set /p, choice or start'
 
-# --classic is the interactive installer as before
+# --classic asks nothing on the way (the one-key update is in test_fewer_steps.ps1)
 $sb = New-InstallSandbox
-$r = Invoke-Install $sb @{} '--classic' "`r`nx"
+$r = Invoke-Install $sb @{} '--classic'
 Assert-Equal $r.code 0 'classic, present: exit ok'
-Assert-True ($r.out.Contains('[y/N]') -and (Get-Log $sb) -notmatch 'winget (install|upgrade)') 'classic, present: asks, default keeps gh'
+Assert-True ($r.out.Contains('##OPENED') -and (Get-Log $sb) -notmatch 'winget (install|upgrade)') 'classic, present: nothing typed keeps gh'
 Assert-Equal (Get-Steps $r) '' 'classic prints no markers'
 
 $sb = New-MsiSandbox
-$r = Invoke-Install $sb @{} '--classic' "`r`nn`r`nx"
+$r = Invoke-Install $sb @{} '--classic'
 Assert-Equal $r.code 0 'classic msi: exit ok'
-Assert-True ($r.out.Contains('[Y/n]') -and (Get-Log $sb) -match '(?m)^msiexec /i .* /passive\s*$') 'classic msi: asks, then installs'
+Assert-True ($r.out.Contains('##OPENED') -and $r.out -notmatch '\[Y/n\]' -and (Get-Log $sb) -match '(?m)^msiexec /i .* /passive\s*$') 'classic msi: installs without asking'
 
 $sb = New-MsiSandbox
-$r = Invoke-Install $sb @{ FAKE_DOWNLOAD_FAIL='1' } '--classic' "`r`nx"
+$r = Invoke-Install $sb @{ FAKE_DOWNLOAD_FAIL='1' } '--classic' 'x'
 Assert-Equal $r.code 2 'classic download fails: exit 2'
 Assert-True ($r.out.Contains('##OPENED') -and (Get-Log $sb) -notmatch '(?m)^msiexec ') 'classic download fails: opens the download page'

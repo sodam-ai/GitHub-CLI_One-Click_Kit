@@ -27,13 +27,13 @@ $healthy = @{ FAKE_ACCOUNTS='github.com|alice|success' }
 $runs = @(
     @('RUN.bat', '', "0`r`n", 'gh --version'),
     @('RUN.bat', '--menu 14', "0`r`n0`r`n", 'winget list'),
-    @('RUN.bat', '--menu 16', "n`r`nx0`r`n", 'ping -n 1'),
-    @('RUN.bat', '--menu 3', "me/app`r`n1`r`nx0`r`n0`r`n", 'gh [me/app] pr list'),
-    @('INSTALL.bat', '', "y`r`nn`r`nx", 'winget install'),
+    @('RUN.bat', '--menu 16', "n`r`n0`r`n", 'ping -n 1'),
+    @('RUN.bat', '--menu 3', "me/app`r`n1`r`n0`r`n0`r`n", 'gh [me/app] pr list'),
+    @('INSTALL.bat', '', 'u', 'winget upgrade'),
     @('INSTALL.bat', '--gui', '', 'winget upgrade'),
-    @('UNINSTALL.bat', '', "y`r`nYES`r`nx", 'winget uninstall'))
+    @('UNINSTALL.bat', '', 'yx', 'winget uninstall'))
 # chcp is run without "call", so a look-alike would take the whole bat over: it gets its own round.
-foreach ($names in @(@('gh', 'git', 'winget', 'findstr', 'ping', 'net', 'powershell', 'robocopy', 'where', 'msiexec'), @('chcp'))) {
+foreach ($names in @(@('gh', 'git', 'winget', 'findstr', 'ping', 'net', 'powershell', 'robocopy', 'where', 'msiexec', 'choice'), @('chcp'))) {
     foreach ($run in $runs) {
         $bat, $argString, $typed, $expected = $run
         $sb = New-PlantedSandbox $names
@@ -49,15 +49,18 @@ foreach ($bat in 'INSTALL.bat', 'RUN.bat', 'UNINSTALL.bat') {
     Assert-True ($lines[0] -ceq '@echo off' -and $lines[1] -ceq 'set "NoDefaultCurrentDirectoryInExePath=1"') "$bat`: set before anything is looked up"
 }
 
-# INSTALL still opens RUN.bat ("call" here, so that no new window appears)
+# INSTALL still opens RUN.bat. testlib turns its "start" into a mark; here the mark becomes a
+# "call", so that RUN.bat runs without a new window.
 $sb = New-PlantedSandbox @()
 $installer = Join-Path $sb.Kit 'INSTALL.bat'
 $utf8 = New-Object Text.UTF8Encoding($false)
 $text = [IO.File]::ReadAllText($installer)
-$opening = 'start "" "%SCRIPT_DIR%\RUN.bat"'
-Assert-True ($text.Contains($opening)) 'INSTALL opens RUN.bat by its full path'
+$shipped = [IO.File]::ReadAllText((Join-Path $KitRoot 'INSTALL.bat'))
+Assert-True ($shipped.Contains('start "" "%SCRIPT_DIR%\RUN.bat"')) 'INSTALL opens RUN.bat by its full path'
+$opening = 'echo ##OPENED "%SCRIPT_DIR%\RUN.bat"'
+Assert-True ($text.Contains($opening)) 'the copy only marks it'
 [IO.File]::WriteAllText($installer, $text.Replace($opening, 'call "%SCRIPT_DIR%\RUN.bat"'), $utf8)
-$r = Invoke-Bat $sb 'INSTALL.bat' '' $healthy "y`r`n`r`n0`r`n"
+$r = Invoke-Bat $sb 'INSTALL.bat' '' $healthy "n0`r`n"
 Assert-True ($r.out.Contains('[17]') -and $r.code -eq 0) 'the RUN.bat that INSTALL opens shows its menu'
 
 # downloads go to <kit>\downloads, also when started from elsewhere and with ! in the kit path
@@ -70,7 +73,7 @@ foreach ($case in @(
         $kit = Join-Path $sb.Root 'dl ! & (kit)'
         Copy-Item -LiteralPath $sb.Kit -Destination $kit -Recurse
         $r = Use-Sandbox $sb @{ GH_REPO='me/app'; FAKE_DOWNLOAD_FAIL=$fail } {
-            Start-SandboxCmd $sb "(cd /d `"$($sb.Root)`" & call `"$kit\RUN.bat`" --menu $menu)" "$typed`r`nx0`r`n0`r`n"
+            Start-SandboxCmd $sb "(cd /d `"$($sb.Root)`" & call `"$kit\RUN.bat`" --menu $menu)" "$typed`r`n0`r`n0`r`n"
         }
         $log = [IO.File]::ReadAllText($sb.FakeLog)
         if (-not $fail) {
@@ -83,7 +86,7 @@ foreach ($case in @(
         }
     }
     $sb = New-Sandbox
-    $r = Invoke-Bat $sb 'RUN.bat' "--menu $menu" @{ GH_REPO='me/app' } "$($typed.Substring(0, 1))`r`n`r`nx0`r`n0`r`n"
+    $r = Invoke-Bat $sb 'RUN.bat' "--menu $menu" @{ GH_REPO='me/app' } "$($typed.Substring(0, 1))`r`n`r`n0`r`n0`r`n"
     Assert-True (([IO.File]::ReadAllText($sb.FakeLog) -notmatch 'download') -and -not $r.out.Contains($downloaded)) "menu $menu`: blank downloads nothing"
 }
 

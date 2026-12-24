@@ -1,5 +1,5 @@
 # RUN.bat: login state from the active account and the --menu shortcut. ASCII only.
-# Typed input: "pause" eats exactly one byte of redirected stdin, hence the "x" after each one.
+# Typed input: no key is pressed to get back to a menu after an action.
 
 $stale = 'github.com|alice|success;github.com|bob|error'
 $healthy = 'github.com|alice|success;github.com|carol|success'
@@ -47,7 +47,7 @@ $r = Invoke-Run $sb '--classic' @{ FAKE_ACCOUNTS=$healthy; FAKE_OLD_GH='1' } "0`
 Assert-True ($r.out.Contains($KO.LoggedIn)) 'old gh with a healthy login is logged in'
 
 # troubleshooting, saved log and easy start use the same judgement
-$r = Invoke-Run $sb '--menu 16' @{ FAKE_ACCOUNTS=$stale } "y`r`nx0`r`n"
+$r = Invoke-Run $sb '--menu 16' @{ FAKE_ACCOUNTS=$stale } "y`r`n0`r`n"
 $head = Get-Head $r
 Assert-True ($head.Contains($KO.StaleWarn)) 'troubleshooting explains the expired account'
 Assert-True (-not $head.Contains($KO.LoggedOut)) 'troubleshooting does not say logged out'
@@ -56,12 +56,12 @@ $logText = if (Test-Path -LiteralPath $logFile) { [IO.File]::ReadAllText($logFil
 Assert-True ($logText.Contains($KO.LoggedIn)) 'saved log records the login state'
 Assert-True ($logText.Contains($KO.StaleWarn)) 'saved log records the expired account'
 
-$r = Invoke-Run $sb '--menu 17' @{ FAKE_ACCOUNTS=$stale } "3`r`nx0`r`n"
+$r = Invoke-Run $sb '--menu 17' @{ FAKE_ACCOUNTS=$stale } "3`r`n0`r`n"
 Assert-True ((Get-Head $r).Contains($alreadyIn)) 'easy start sees the login despite a stale account'
 
 # logging one account out refreshes the state from what is left
 $sb2 = New-Sandbox
-$r = Invoke-Run $sb2 '--menu 1' @{ FAKE_ACCOUNTS=$healthy; FAKE_LOGOUT_PICKS='1' } "5`r`nx0`r`n0`r`n"
+$r = Invoke-Run $sb2 '--menu 1' @{ FAKE_ACCOUNTS=$healthy; FAKE_LOGOUT_PICKS='1' } "5`r`n0`r`n0`r`n"
 $afterLogout = ($r.out -split '\[Auth\]')[-1]
 Assert-True ([IO.File]::ReadAllText($sb2.FakeLog) -match 'auth logout') 'logout was asked of the fake'
 Assert-True ($afterLogout.Contains($KO.LoggedIn)) 'still logged in after one of two logs out'
@@ -76,19 +76,19 @@ function Invoke-AuthAction([hashtable]$envTable, [string]$stdinText) {
 }
 $oneAccount = 'github.com|alice|success'
 
-$after = Invoke-AuthAction @{ FAKE_ACCOUNTS=$oneAccount } "5`r`nx0`r`n0`r`n"
+$after = Invoke-AuthAction @{ FAKE_ACCOUNTS=$oneAccount } "5`r`n0`r`n0`r`n"
 Assert-True ($after.Contains($KO.LoggedOut) -and -not $after.Contains($KO.LoggedIn)) 'logging the only account out shows logged out'
 
-$after = Invoke-AuthAction @{ FAKE_LOGIN='ghe.example.com|carol|success' } "3`r`nghe.example.com`r`nx0`r`n0`r`n"
+$after = Invoke-AuthAction @{ FAKE_LOGIN='ghe.example.com|carol|success' } "3`r`nghe.example.com`r`n0`r`n0`r`n"
 Assert-True ($after.Contains($KO.LoggedIn) -and -not $after.Contains($KO.LoggedOut)) 'enterprise login refreshes the header'
 
-$after = Invoke-AuthAction @{ FAKE_ACCOUNTS=$activeBad } "7`r`nx0`r`n0`r`n"
+$after = Invoke-AuthAction @{ FAKE_ACCOUNTS=$activeBad } "7`r`n0`r`n0`r`n"
 Assert-True ($after.Contains($KO.LoggedIn) -and -not $after.Contains($KO.LoggedOut)) 'token refresh refreshes the header'
 
-$after = Invoke-AuthAction @{ FAKE_ACCOUNTS=$stale } "8`r`nx0`r`n0`r`n"
+$after = Invoke-AuthAction @{ FAKE_ACCOUNTS=$stale } "8`r`n0`r`n0`r`n"
 Assert-True ($after.Contains($KO.LoggedOut) -and -not $after.Contains($KO.LoggedIn)) 'switching to an expired account shows logged out'
 
-$after = Invoke-AuthAction @{ FAKE_ACCOUNTS=$activeBad } "8`r`nx0`r`n0`r`n"
+$after = Invoke-AuthAction @{ FAKE_ACCOUNTS=$activeBad } "8`r`n0`r`n0`r`n"
 Assert-True ($after.Contains($KO.LoggedIn) -and $after.Contains($KO.StaleWarn)) 'switching away from an expired account logs in and warns'
 
 # --menu N lands on menu N without showing the main menu first, and behaves like typing N
@@ -98,11 +98,11 @@ $labels = 'AUTH_MENU','REPO_MENU','PR_MENU','ISSUE_MENU','GIST_MENU','RELEASE_ME
 $source = [IO.File]::ReadAllText((Join-Path $sb.Kit 'RUN.bat'), [Text.Encoding]::UTF8)
 for ($n = 1; $n -le 17; $n++) {
     $label = $labels[$n - 1]
-    $found = [regex]::Match($source, "(?m)^:$label\r?\ncls\r?\necho\.\r?\necho =+\r?\necho   (.+?)\r?$")
+    $found = [regex]::Match($source, "(?m)^:$label\r?\necho\.\r?\necho =+\r?\necho   (.+?)\r?$")
     $stdin = switch ($n) {
         15 { "back`r`n0`r`n" }
-        16 { "n`r`nx0`r`n" }
-        17 { "3`r`nx0`r`n" }
+        16 { "n`r`n0`r`n" }
+        17 { "3`r`n0`r`n" }
         default { "0`r`n0`r`n" }
     }
     # GH_REPO: menus 3, 4, 6 and 7 would otherwise ask for a repository first
