@@ -121,13 +121,22 @@ if /i "!DLGO!"=="n" goto :MANUAL_GUIDE
 
 echo.
 call :DOWNLOAD_MSI
+if errorlevel 2 goto :SIG_FAIL
 if errorlevel 1 goto :DL_FAIL
 
 echo       설치 파일을 실행합니다... 잠시 기다려 주세요.
-call msiexec /i "!MSIPATH!" /passive
+REM call 을 붙이지 않습니다. call 은 줄을 한 번 더 풀어 경로의 ! 를 없앱니다.
+msiexec /i "!MSIPATH!" /passive
+call :REMOVE_MSI
 echo.
 echo       설치 파일 실행을 마쳤습니다.
 goto :AFTER_INSTALL
+
+:SIG_FAIL
+echo.
+echo       [중단] 받은 설치 파일의 서명을 확인하지 못해 실행하지 않았습니다.
+echo       직접 받은 파일은 속성의 [디지털 서명] 에 GitHub, Inc. 가 있는지 확인하세요.
+goto :MANUAL_GUIDE
 
 :DL_FAIL
 echo.
@@ -297,9 +306,11 @@ goto :GUI_MSI
 if "!ACTION!"=="upgrade" set "ACTION=update"
 echo scoop 으로 진행합니다...
 REM scoop update 는 건너뛰거나 실패하고도 0 으로 끝날 때가 있어 출력도 함께 봅니다.
-set "SCOOP_OUT=%TEMP%\ghkit-scoop-!RANDOM!.txt"
+set "SCOOP_OUT=!TEMP!\ghkit-scoop-!RANDOM!.txt"
 call scoop !ACTION! gh <nul >"!SCOOP_OUT!" 2>&1
 set "RC=!errorlevel!"
+REM 출력 파일을 만들지 못하면 scoop 은 실행되지 않았는데 종료 코드는 그대로일 수 있습니다.
+if not exist "!SCOOP_OUT!" set "RC=1"
 type "!SCOOP_OUT!"
 findstr /r /c:"^ERROR " /c:"skip updating" "!SCOOP_OUT!" >nul
 if not errorlevel 1 if "!RC!"=="0" set "RC=1"
@@ -317,9 +328,11 @@ goto :GUI_VERIFY
 :GUI_MSI
 echo 공식 설치 파일로 진행합니다...
 call :DOWNLOAD_MSI
+if errorlevel 2 goto :GUI_SIGNATURE_FAIL
 if errorlevel 1 goto :GUI_DOWNLOAD_FAIL
-call msiexec /i "!MSIPATH!" /passive /norestart <nul
+msiexec /i "!MSIPATH!" /passive /norestart <nul
 set "RC=!errorlevel!"
+call :REMOVE_MSI
 REM 3010: 설치는 끝났고 PC 를 다시 시작해야 한다는 뜻입니다.
 if "!RC!"=="3010" set "RC=0"
 
@@ -341,6 +354,13 @@ echo [오류] 설치·업데이트에 실패했습니다. 종료 코드: !RC!
 echo Windows 허락 창에서 [예] 를 눌렀는지, 인터넷이 연결돼 있는지 확인하고 다시 시도하세요.
 goto :GUI_FAIL
 
+:GUI_SIGNATURE_FAIL
+echo.
+echo [오류] 받은 설치 파일의 서명을 확인하지 못해 실행하지 않았습니다.
+echo 직접 받기: https://github.com/cli/cli/releases/latest
+echo 받은 파일은 속성의 [디지털 서명] 에 GitHub, Inc. 가 있는지 확인하세요.
+goto :GUI_FAIL
+
 :GUI_DOWNLOAD_FAIL
 echo.
 echo [오류] 설치 파일을 받지 못했습니다. 인터넷 연결을 확인하고 다시 시도하세요.
@@ -359,17 +379,36 @@ REM ============================================
 REM   아래는 위에서 call 로 부르는 부분입니다.
 REM ============================================
 
-REM 공식 설치 파일 .msi 를 MSIPATH 에 내려받습니다. 실패하면 errorlevel 1.
+REM 공식 설치 파일 .msi 를 새로 만든 폴더에 내려받고 서명을 확인합니다. 결과 errorlevel:
+REM   0 = MSIPATH 를 실행해도 됩니다. 실행한 뒤 REMOVE_MSI 를 부르세요.
+REM   1 = 받지 못했습니다.   2 = 서명을 확인하지 못했습니다.   [1, 2 는 받은 것을 지웁니다]
 :DOWNLOAD_MSI
 set "ARCHTAG=amd64"
 if /i "%PROCESSOR_ARCHITECTURE%"=="ARM64" set "ARCHTAG=arm64"
 echo       최신 설치 파일을 내려받습니다... [!ARCHTAG!]
-set "MSIPATH=%TEMP%\gh_latest_!ARCHTAG!.msi"
-REM 전에 받은 파일이 남아 있으면 실패한 내려받기가 성공처럼 보입니다.
-if exist "!MSIPATH!" del /q "!MSIPATH!" >nul 2>&1
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; try { $r=Invoke-RestMethod -Uri 'https://api.github.com/repos/cli/cli/releases/latest' -Headers @{'User-Agent'='gh-oneclick-kit'}; $a=$r.assets | Where-Object { $_.name -like '*windows_!ARCHTAG!.msi' } | Select-Object -First 1; if(-not $a){ throw 'msi asset not found' }; Invoke-WebRequest -Uri $a.browser_download_url -OutFile '!MSIPATH!' -UseBasicParsing; exit 0 } catch { Write-Host $_.Exception.Message; exit 1 }"
-if not "!errorlevel!"=="0" exit /b 1
-if not exist "!MSIPATH!" exit /b 1
+REM 매번 새 폴더에 받습니다. 이미 있는 폴더면 mkdir 이 실패해 남이 넣어 둔 파일을 쓰지 않습니다.
+set "MSIDIR=!TEMP!\ghkit-msi-!RANDOM!!RANDOM!!RANDOM!"
+mkdir "!MSIDIR!" >nul 2>&1 || exit /b 1
+set "MSIPATH=!MSIDIR!\gh_latest_!ARCHTAG!.msi"
+REM 경로는 명령 글자에 끼워 넣지 않고 환경 변수 MSIPATH 로 넘깁니다. 이름에 ' 가 있어도 됩니다.
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; try { $r=Invoke-RestMethod -Uri 'https://api.github.com/repos/cli/cli/releases/latest' -Headers @{'User-Agent'='gh-oneclick-kit'} -TimeoutSec 60; $a=$r.assets | Where-Object { $_.name -like '*windows_!ARCHTAG!.msi' } | Select-Object -First 1; if(-not $a){ throw 'msi asset not found' }; Invoke-WebRequest -Uri $a.browser_download_url -OutFile $env:MSIPATH -UseBasicParsing -TimeoutSec 300; exit 0 } catch { Write-Host $_.Exception.Message; exit 1 }"
+if not "!errorlevel!"=="0" goto :MSI_NOT_DOWNLOADED
+if not exist "!MSIPATH!" goto :MSI_NOT_DOWNLOADED
+REM 서명이 유효하고 서명자 이름 전체가 GitHub, Inc. 의 것일 때만 0. 그 밖에는 모두 거절합니다.
+REM GitHub 의 인증서는 며칠마다 바뀌므로 지문이 아니라 이름으로 확인합니다.
+REM 모듈은 Windows 것을 직접 불러옵니다. PowerShell 7 이 남긴 PSModulePath 에서는 불러오기가 실패합니다.
+powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; Import-Module ($PSHOME+'\Modules\Microsoft.PowerShell.Security'); $q=[char]34; $want='CN={0}GitHub, Inc.{0}, O={0}GitHub, Inc.{0}, L=San Francisco, S=California, C=US' -f $q; $s=Get-AuthenticodeSignature -LiteralPath $env:MSIPATH; if($s.Status -eq 'Valid' -and $s.SignerCertificate.Subject -ceq $want){ exit 0 }; exit 1"
+if not "!errorlevel!"=="0" goto :MSI_NOT_TRUSTED
+exit /b 0
+:MSI_NOT_DOWNLOADED
+call :REMOVE_MSI
+exit /b 1
+:MSI_NOT_TRUSTED
+call :REMOVE_MSI
+exit /b 2
+
+:REMOVE_MSI
+rmdir /s /q "!MSIDIR!" >nul 2>&1
 exit /b 0
 
 REM gh 를 PATH 와 기본 설치 위치에서 찾습니다. 찾으면 GH_EXE 에 경로를 담고 errorlevel 0.

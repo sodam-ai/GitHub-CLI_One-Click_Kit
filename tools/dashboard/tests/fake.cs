@@ -3,6 +3,7 @@
 // C# 5 only: it is compiled by Windows PowerShell 5.1 Add-Type. ASCII only.
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 using System.Text;
@@ -61,17 +62,57 @@ public static class Fake
         return code;
     }
 
-    // Stands in for the installer download: writes the file asked for, inside the sandbox only.
+    // Stands in for the installer download and for the signature check of the downloaded file.
     static int Powershell(string[] args)
     {
-        Match m = Regex.Match(string.Join(" ", args), @"-OutFile '([^']+)'");
-        if (!m.Success) return 0;
+        string command = string.Join(" ", args);
+        // FAKE_SIGNATURE=real runs the bat's own rule; otherwise FAKE_SIGNATURE_EXIT is its answer.
+        if (command.Contains("Get-AuthenticodeSignature"))
+        {
+            if (Environment.GetEnvironmentVariable("FAKE_SIGNATURE") != "real") return Code("FAKE_SIGNATURE_EXIT");
+            return RealPowershell(args);
+        }
+        if (!command.Contains("-OutFile")) return 0;
         if (Flag("FAKE_DOWNLOAD_FAIL")) return 1;
-        string file = Path.GetFullPath(m.Groups[1].Value);
-        string inside = Path.GetDirectoryName(BinDir) + "\\";
-        if (!file.StartsWith(inside, StringComparison.OrdinalIgnoreCase)) return 1;
-        File.WriteAllText(file, "fake msi");
-        return 0;
+
+        // "Downloads" MSIPATH inside the sandbox only: a copy of FAKE_MSI_FILE, or an unsigned dummy.
+        try
+        {
+            string file = Path.GetFullPath(Environment.GetEnvironmentVariable("MSIPATH"));
+            string inside = Path.GetDirectoryName(BinDir) + "\\";
+            if (!file.StartsWith(inside, StringComparison.OrdinalIgnoreCase)) return 1;
+            string source = Environment.GetEnvironmentVariable("FAKE_MSI_FILE");
+            if (string.IsNullOrEmpty(source)) File.WriteAllText(file, "fake msi");
+            else File.Copy(source, file);
+            return 0;
+        }
+        catch (Exception e)
+        {
+            Console.Error.WriteLine("fake powershell: " + e.Message);
+            return 1;
+        }
+    }
+
+    // Only a command that reads a signature goes to Windows PowerShell: nothing that could fetch a
+    // file or start a program.
+    static int RealPowershell(string[] args)
+    {
+        List<string> quoted = new List<string>();
+        foreach (string a in args)
+        {
+            if (a.Contains("\"") || Regex.IsMatch(a, @"Invoke-|Start-|msiexec|Net\.|-OutFile", RegexOptions.IgnoreCase))
+                return 97;
+            quoted.Add(a.Contains(" ") ? "\"" + a + "\"" : a);
+        }
+        ProcessStartInfo start = new ProcessStartInfo(
+            Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"),
+            string.Join(" ", quoted.ToArray()));
+        start.UseShellExecute = false;
+        using (Process p = Process.Start(start))
+        {
+            p.WaitForExit();
+            return p.ExitCode;
+        }
     }
 
     static void Log(string line)

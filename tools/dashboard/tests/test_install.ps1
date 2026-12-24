@@ -206,6 +206,113 @@ Add-Scoop $sb
 Test-Gui (Invoke-Install $sb) 'ok' 'msi gh without winget'
 Assert-True ((Get-Log $sb) -match '(?m)^msiexec ' -and (Get-Log $sb) -notmatch '(?m)^scoop ') 'msi gh without winget: msi, not scoop'
 
+# the .msi: a fresh folder each time, gone afterwards, checked before it runs
+function Get-MsiArg($sb) {
+    $m = [regex]::Match((Get-Log $sb), '(?m)^msiexec /i (.+?) /passive')
+    if ($m.Success) { $m.Groups[1].Value.Trim('"') } else { '' }
+}
+function Get-TempLeft($sb, [string]$dir = 'temp') { @(Get-ChildItem -LiteralPath (Join-Path $sb.Root $dir) -Recurse -Force).Count }
+
+$folders = foreach ($run in 1, 2) {
+    $sb = New-MsiSandbox
+    Test-Gui (Invoke-Install $sb) 'ok' "msi run $run"
+    $msi = Get-MsiArg $sb
+    Assert-True ($msi -match '\\temp\\ghkit-msi-\d+\\gh_latest_\w+\.msi$') "msi run $run`: its own folder in TEMP"
+    Assert-Equal (Get-TempLeft $sb) 0 "msi run $run`: nothing left in TEMP"
+    $log = Get-Log $sb
+    $check = $log.IndexOf('Get-AuthenticodeSignature')
+    Assert-True ($check -ge 0 -and $check -lt $log.IndexOf("`nmsiexec ")) "msi run $run`: signature checked first"
+    Split-Path (Split-Path $msi) -Leaf
+}
+Assert-True ($folders[0] -ne $folders[1]) 'msi: the folder name is new each run'
+
+# rejected by the check, or the check crashed: no msiexec, the manual link, nothing left
+$link = 'https://github.com/cli/cli/releases/latest'
+foreach ($code in '1', '-1073741502') {
+    $sb = New-MsiSandbox
+    $r = Invoke-Install $sb @{ FAKE_SIGNATURE_EXIT=$code }
+    Test-Gui $r 'fail' "signature check $code"
+    Assert-True ((Get-Log $sb) -notmatch '(?m)^msiexec ') "signature check $code`: msiexec never runs"
+    Assert-True ($r.out.Contains($link)) "signature check $code`: manual download link"
+    Assert-Equal (Get-TempLeft $sb) 0 "signature check $code`: file removed"
+}
+$sb = New-MsiSandbox
+$r = Invoke-Install $sb @{ FAKE_SIGNATURE_EXIT='1' } '--classic' "`r`nx"
+Assert-Equal $r.code 2 'classic, rejected: exit 2'
+Assert-True ((Get-Log $sb) -notmatch '(?m)^msiexec ') 'classic, rejected: msiexec never runs'
+Assert-True ($r.out.Contains($link) -and (Get-Steps $r) -eq '') 'classic, rejected: manual link, no markers'
+Assert-Equal (Get-TempLeft $sb) 0 'classic, rejected: file removed'
+
+# the rule of the bat itself, run by Windows PowerShell on harmless files
+$sb = New-MsiSandbox
+$r = Invoke-Install $sb @{ FAKE_SIGNATURE='real' }
+Test-Gui $r 'fail' 'unsigned file'
+Assert-True ((Get-Log $sb) -notmatch '(?m)^msiexec ') 'unsigned file: msiexec never runs'
+$sb = New-MsiSandbox
+$r = Invoke-Install $sb @{ FAKE_SIGNATURE='real' } '--classic' "`r`nx"
+Assert-True ($r.code -eq 2 -and (Get-Log $sb) -notmatch '(?m)^msiexec ') 'classic, unsigned file: not run'
+
+# a valid signature of another publisher: a copy of a Windows program
+$other = Join-Path (New-TempRoot) 'other.msi'
+Copy-Item -LiteralPath "$env:SystemRoot\System32\cmd.exe" -Destination $other
+$signature = Get-AuthenticodeSignature -LiteralPath $other
+$subject = $signature.SignerCertificate.Subject
+Assert-True ($signature.Status -eq 'Valid' -and $subject -notlike '*GitHub*') 'other publisher: the test file is validly signed'
+$sb = New-MsiSandbox
+$r = Invoke-Install $sb @{ FAKE_SIGNATURE='real'; FAKE_MSI_FILE=$other }
+Test-Gui $r 'fail' 'other publisher'
+Assert-True ((Get-Log $sb) -notmatch '(?m)^msiexec ') 'other publisher: msiexec never runs'
+
+# control: with that publisher as the expected name the same file passes, also when a module of the
+# same name on PSModulePath is broken (PowerShell 7 leaves such a path behind)
+$sb = New-MsiSandbox
+$bat = Join-Path $sb.Kit 'INSTALL.bat'
+$text = [IO.File]::ReadAllText($bat)
+$expected = [regex]::Match($text, '\$want=(.+? -f \$q);')
+Assert-True $expected.Success 'control: found the expected signer in the bat'
+if ($expected.Success) {
+    $text = $text.Replace($expected.Groups[1].Value, "'$subject'")
+    [IO.File]::WriteAllText($bat, $text, (New-Object Text.UTF8Encoding($false)))
+}
+$modules = Join-Path $sb.Root 'modules'
+New-Item -ItemType Directory -Path "$modules\Microsoft.PowerShell.Security" | Out-Null
+[IO.File]::WriteAllText("$modules\Microsoft.PowerShell.Security\Microsoft.PowerShell.Security.psm1", "function Get-AuthenticodeSignature { throw 'broken' }`r`n")
+$r = Invoke-Install $sb @{ FAKE_SIGNATURE='real'; FAKE_MSI_FILE=$other; PSModulePath=$modules }
+Test-Gui $r 'ok' 'control: expected signer'
+Assert-True ((Get-Log $sb) -match '(?m)^msiexec ') 'control: msiexec runs'
+
+# "!" in TEMP (from a user name) stays in the path
+$sb = New-MsiSandbox
+$bang = Join-Path $sb.Root 't!x!y'
+New-Item -ItemType Directory -Path $bang | Out-Null
+$r = Invoke-Install $sb @{ TEMP=$bang; TMP=$bang }
+Test-Gui $r 'ok' "'!' in TEMP, msi"
+Assert-True ((Get-MsiArg $sb).StartsWith("$bang\ghkit-msi-")) "'!' in TEMP: msiexec gets the whole path"
+Assert-Equal (Get-TempLeft $sb 't!x!y') 0 "'!' in TEMP: nothing left"
+$sb = New-InstallSandbox
+Copy-Fake $sb (Get-ScoopGh $sb)
+Remove-Fake $sb 'gh.exe'
+Add-Scoop $sb 'echo gh: latest version'
+$bang = Join-Path $sb.Root 't!x!y'
+New-Item -ItemType Directory -Path $bang | Out-Null
+$r = Invoke-Install $sb @{ TEMP=$bang; TMP=$bang }
+Test-Gui $r 'ok' "'!' in TEMP, scoop"
+Assert-True ($r.out.Contains('gh: latest version')) "'!' in TEMP, scoop: output shown"
+Assert-Equal (Get-TempLeft $sb 't!x!y') 0 "'!' in TEMP, scoop: no file left"
+
+# TEMP that cannot be written: scoop never ran, so this is not a success
+$sb = New-InstallSandbox
+Copy-Fake $sb (Get-ScoopGh $sb)
+Remove-Fake $sb 'gh.exe'
+Add-Scoop $sb
+Test-Gui (Invoke-Install $sb @{ TEMP="$($sb.Root)\missing"; TMP="$($sb.Root)\missing" }) 'fail' 'TEMP not writable, scoop'
+
+# the download does not crawl behind a progress bar or wait for ever
+$download = @([IO.File]::ReadAllLines((Join-Path $KitRoot 'INSTALL.bat')) | Where-Object { $_ -match '-OutFile' })
+Assert-Equal $download.Count 1 'one download command'
+Assert-True ($download[0] -match "\`$ProgressPreference='SilentlyContinue'") 'download: no progress bar'
+Assert-Equal ([regex]::Matches($download[0], '-TimeoutSec \d+').Count) 2 'download: both requests time out'
+
 # no branch of the gui part asks, pauses or opens anything
 $source = [IO.File]::ReadAllText((Join-Path $KitRoot 'INSTALL.bat'))
 $from = $source.IndexOf("`r`n:GUI_INSTALL`r`n")
