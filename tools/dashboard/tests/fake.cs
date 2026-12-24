@@ -27,7 +27,9 @@ public static class Fake
         string self = Assembly.GetExecutingAssembly().Location;
         BinDir = Path.GetDirectoryName(self);
         string name = Path.GetFileNameWithoutExtension(self).ToLowerInvariant();
-        Console.OutputEncoding = new UTF8Encoding(false);
+        // A GUI-subsystem copy (the msiexec fake) has no console to set up.
+        try { Console.OutputEncoding = new UTF8Encoding(false); }
+        catch (IOException) { }
         // "gh [owner/repo] ..." records the GH_REPO the program was started with.
         string repo = Environment.GetEnvironmentVariable("GH_REPO");
         string tag = string.IsNullOrEmpty(repo) ? "" : " [" + repo + "]";
@@ -39,37 +41,65 @@ public static class Fake
         if (name == "robocopy") return Code("FAKE_ROBOCOPY_EXIT");
         if (name == "findstr") return Code("FAKE_FINDSTR_EXIT");
         if (name == "net") return Code("FAKE_NET_EXIT");
-        if (name == "msiexec") return Msiexec();
+        if (name == "msiexec") return Msiexec(args);
         if (name == "powershell") return Powershell(args);
         return 0;
     }
 
     // A newly installed gh lands where the installer puts it, which is not on PATH. The place is
     // derived from the folder of this fake, so it is always inside the sandbox.
-    static void InstallGh()
+    static void InstallGh(string source)
     {
         string dir = Path.Combine(Path.Combine(Path.GetDirectoryName(BinDir), "pf"), "GitHub CLI");
         Directory.CreateDirectory(dir);
         string gh = Path.Combine(dir, "gh.exe");
-        if (!File.Exists(gh)) File.Copy(Assembly.GetExecutingAssembly().Location, gh);
+        if (!File.Exists(gh)) File.Copy(source, gh);
     }
 
-    // 3010: installed, a restart is still needed.
-    static int Msiexec()
+    static bool InSandbox(string path)
     {
+        string inside = Path.GetDirectoryName(BinDir) + "\\";
+        return Path.GetFullPath(path).StartsWith(inside, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // While it "installs", it does what another process could do to the package.
+    // 3010: installed, a restart is still needed.
+    static int Msiexec(string[] args)
+    {
+        // Long enough for a caller that does not wait to get away first.
+        Thread.Sleep(1000);
+        string msi = Value(args, "/i");
+        if (msi != null && InSandbox(msi))
+        {
+            string dir = Path.GetDirectoryName(msi);
+            Log("msiexec probe read=" + Try(delegate { File.OpenRead(msi).Dispose(); })
+                + " write=" + Try(delegate { new FileStream(msi, FileMode.Open, FileAccess.Write, FileShare.ReadWrite).Dispose(); })
+                + " rename=" + Try(delegate { File.Move(msi, msi + ".moved"); File.Move(msi + ".moved", msi); })
+                + " folder=" + Try(delegate { Directory.Move(dir, dir + ".moved"); Directory.Move(dir + ".moved", dir); })
+                + " delete=" + Try(delegate { File.Delete(msi); }));
+        }
         int code = Code("FAKE_MSIEXEC_EXIT");
-        if (code == 0 || code == 3010) InstallGh();
+        // The new gh is a console program, unlike this one.
+        if (code == 0 || code == 3010) InstallGh(Path.Combine(BinDir, "powershell.exe"));
+        Log("msiexec done");
         return code;
+    }
+
+    static string Try(Action action)
+    {
+        try { action(); return "ok"; }
+        catch (IOException) { return "blocked"; }
+        catch (UnauthorizedAccessException) { return "blocked"; }
     }
 
     // Stands in for the installer download and for the signature check of the downloaded file.
     static int Powershell(string[] args)
     {
         string command = string.Join(" ", args);
-        // FAKE_SIGNATURE=real runs the bat's own rule; otherwise FAKE_SIGNATURE_EXIT is its answer.
+        // The bat's own signature rule runs for real. FAKE_POWERSHELL_EXIT: it dies instead.
         if (command.Contains("Get-AuthenticodeSignature"))
         {
-            if (Environment.GetEnvironmentVariable("FAKE_SIGNATURE") != "real") return Code("FAKE_SIGNATURE_EXIT");
+            if (Code("FAKE_POWERSHELL_EXIT") != 0) return Code("FAKE_POWERSHELL_EXIT");
             return RealPowershell(args);
         }
         if (!command.Contains("-OutFile")) return 0;
@@ -93,15 +123,32 @@ public static class Fake
         }
     }
 
+    // The first msiexec.exe on PATH, the one a command would get.
+    static bool MsiexecIsFake()
+    {
+        foreach (string dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';'))
+        {
+            if (dir.Length == 0) continue;
+            string file = Path.Combine(dir.Trim('"'), "msiexec.exe");
+            if (File.Exists(file)) return InSandbox(file);
+        }
+        return false;
+    }
+
     // Only a command that reads a signature goes to Windows PowerShell: nothing that could fetch a
-    // file or start a program.
+    // file, and no program but "& msiexec.exe", and that only when PATH gives the fake.
     static int RealPowershell(string[] args)
     {
         List<string> quoted = new List<string>();
         foreach (string a in args)
         {
-            if (a.Contains("\"") || Regex.IsMatch(a, @"Invoke-|Start-|msiexec|Net\.|-OutFile", RegexOptions.IgnoreCase))
+            int named = Regex.Matches(a, "msiexec", RegexOptions.IgnoreCase).Count;
+            if (a.Contains("\"") || Regex.IsMatch(a, @"Invoke-|Start-|Net\.|-OutFile|System32|Process\]", RegexOptions.IgnoreCase)
+                || named != Regex.Matches(a, @"& msiexec\.exe ").Count || (named > 0 && !MsiexecIsFake()))
+            {
+                Console.Error.WriteLine("fake powershell: not forwarded");
                 return 97;
+            }
             quoted.Add(a.Contains(" ") ? "\"" + a + "\"" : a);
         }
         ProcessStartInfo start = new ProcessStartInfo(
@@ -370,7 +417,7 @@ public static class Fake
         string gh = Path.Combine(BinDir, "gh.exe");
         if (uninstall && File.Exists(gh)) File.Move(gh, gh + ".removed");
         // FAKE_WINGET_NO_GH: the install reports success but leaves no gh behind.
-        if (args[0] == "install" && !Flag("FAKE_WINGET_NO_GH")) InstallGh();
+        if (args[0] == "install" && !Flag("FAKE_WINGET_NO_GH")) InstallGh(Assembly.GetExecutingAssembly().Location);
         return 0;
     }
 

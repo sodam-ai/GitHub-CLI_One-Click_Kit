@@ -121,13 +121,13 @@ if /i "!DLGO!"=="n" goto :MANUAL_GUIDE
 
 echo.
 call :DOWNLOAD_MSI
-if errorlevel 2 goto :SIG_FAIL
 if errorlevel 1 goto :DL_FAIL
 
-echo       설치 파일을 실행합니다... 잠시 기다려 주세요.
-REM call 을 붙이지 않습니다. call 은 줄을 한 번 더 풀어 경로의 ! 를 없앱니다.
-msiexec /i "!MSIPATH!" /passive
-call :REMOVE_MSI
+echo       서명을 확인하고 설치 파일을 실행합니다... 잠시 기다려 주세요.
+set "MSIARGS=/passive"
+call :RUN_MSI
+if errorlevel 1 goto :SIG_FAIL
+if not "!MSIRC!"=="0" if not "!MSIRC!"=="3010" echo       [주의] 설치가 오류 코드 !MSIRC! 로 끝났습니다.
 echo.
 echo       설치 파일 실행을 마쳤습니다.
 goto :AFTER_INSTALL
@@ -328,11 +328,11 @@ goto :GUI_VERIFY
 :GUI_MSI
 echo 공식 설치 파일로 진행합니다...
 call :DOWNLOAD_MSI
-if errorlevel 2 goto :GUI_SIGNATURE_FAIL
 if errorlevel 1 goto :GUI_DOWNLOAD_FAIL
-msiexec /i "!MSIPATH!" /passive /norestart <nul
-set "RC=!errorlevel!"
-call :REMOVE_MSI
+set "MSIARGS=/passive /norestart"
+call :RUN_MSI
+if errorlevel 1 goto :GUI_SIGNATURE_FAIL
+set "RC=!MSIRC!"
 REM 3010: 설치는 끝났고 PC 를 다시 시작해야 한다는 뜻입니다.
 if "!RC!"=="3010" set "RC=0"
 
@@ -379,9 +379,8 @@ REM ============================================
 REM   아래는 위에서 call 로 부르는 부분입니다.
 REM ============================================
 
-REM 공식 설치 파일 .msi 를 새로 만든 폴더에 내려받고 서명을 확인합니다. 결과 errorlevel:
-REM   0 = MSIPATH 를 실행해도 됩니다. 실행한 뒤 REMOVE_MSI 를 부르세요.
-REM   1 = 받지 못했습니다.   2 = 서명을 확인하지 못했습니다.   [1, 2 는 받은 것을 지웁니다]
+REM 공식 설치 파일 .msi 를 새로 만든 폴더에 내려받습니다. 결과 errorlevel:
+REM   0 = 받았습니다. 이어서 RUN_MSI 를 부르세요.   1 = 받지 못했습니다.
 :DOWNLOAD_MSI
 set "ARCHTAG=amd64"
 if /i "%PROCESSOR_ARCHITECTURE%"=="ARM64" set "ARCHTAG=arm64"
@@ -394,18 +393,27 @@ REM 경로는 명령 글자에 끼워 넣지 않고 환경 변수 MSIPATH 로 �
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; try { $r=Invoke-RestMethod -Uri 'https://api.github.com/repos/cli/cli/releases/latest' -Headers @{'User-Agent'='gh-oneclick-kit'} -TimeoutSec 60; $a=$r.assets | Where-Object { $_.name -like '*windows_!ARCHTAG!.msi' } | Select-Object -First 1; if(-not $a){ throw 'msi asset not found' }; Invoke-WebRequest -Uri $a.browser_download_url -OutFile $env:MSIPATH -UseBasicParsing -TimeoutSec 300; exit 0 } catch { Write-Host $_.Exception.Message; exit 1 }"
 if not "!errorlevel!"=="0" goto :MSI_NOT_DOWNLOADED
 if not exist "!MSIPATH!" goto :MSI_NOT_DOWNLOADED
-REM 서명이 유효하고 서명자 이름 전체가 GitHub, Inc. 의 것일 때만 0. 그 밖에는 모두 거절합니다.
-REM GitHub 의 인증서는 며칠마다 바뀌므로 지문이 아니라 이름으로 확인합니다.
-REM 모듈은 Windows 것을 직접 불러옵니다. PowerShell 7 이 남긴 PSModulePath 에서는 불러오기가 실패합니다.
-powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; Import-Module ($PSHOME+'\Modules\Microsoft.PowerShell.Security'); $q=[char]34; $want='CN={0}GitHub, Inc.{0}, O={0}GitHub, Inc.{0}, L=San Francisco, S=California, C=US' -f $q; $s=Get-AuthenticodeSignature -LiteralPath $env:MSIPATH; if($s.Status -eq 'Valid' -and $s.SignerCertificate.Subject -ceq $want){ exit 0 }; exit 1"
-if not "!errorlevel!"=="0" goto :MSI_NOT_TRUSTED
 exit /b 0
 :MSI_NOT_DOWNLOADED
 call :REMOVE_MSI
 exit /b 1
-:MSI_NOT_TRUSTED
+
+REM 서명 확인과 설치를 PowerShell 하나에서 합니다. 확인하기 전부터 msiexec 가 끝날 때까지 파일을
+REM 읽기만 허락하고 열어 두므로, 그 사이에 다른 프로그램이 파일을 바꾸거나 지울 수 없습니다.
+REM 서명이 유효하고 서명자 이름 전체가 GitHub, Inc. 의 것일 때만 실행합니다. 그 밖에는 모두 거절합니다.
+REM GitHub 의 인증서는 며칠마다 바뀌므로 지문이 아니라 이름으로 확인합니다.
+REM 모듈은 Windows 것을 직접 불러옵니다. PowerShell 7 이 남긴 PSModulePath 에서는 불러오기가 실패합니다.
+REM msiexec 는 창 프로그램이라 Out-Null 로 넘겨야 PowerShell 이 끝날 때까지 기다립니다.
+REM MSIARGS 는 msiexec 옵션입니다. 결과: MSIRC 에 msiexec 의 종료 코드를 담습니다. errorlevel:
+REM   0 = msiexec 를 실행했습니다.   1 = 실행하지 않았습니다. 서명을 확인하지 못했거나 PowerShell 이 도중에 멈췄습니다.
+REM 종료 코드만으로는 둘을 가릴 수 없어, msiexec 를 부르기 바로 전에 ran 파일을 만듭니다.
+:RUN_MSI
+powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; $code=1; $lock=$null; try { Import-Module ($PSHOME+'\Modules\Microsoft.PowerShell.Security'); $lock=[IO.File]::Open($env:MSIPATH,'Open','Read','Read'); $q=[char]34; $want='CN={0}GitHub, Inc.{0}, O={0}GitHub, Inc.{0}, L=San Francisco, S=California, C=US' -f $q; $s=Get-AuthenticodeSignature -LiteralPath $env:MSIPATH; if($s.Status -eq 'Valid' -and $s.SignerCertificate.Subject -ceq $want){ $more=$env:MSIARGS.Split(' '); [IO.File]::WriteAllText($env:MSIDIR+'\ran',''); & msiexec.exe /i $env:MSIPATH $more | Out-Null; $code=$LASTEXITCODE } } catch { Write-Host $_.Exception.Message } finally { if($lock){ $lock.Dispose() } }; exit $code" <nul
+set "MSIRC=!errorlevel!"
+set "MSINOTRUN=1"
+if exist "!MSIDIR!\ran" set "MSINOTRUN=0"
 call :REMOVE_MSI
-exit /b 2
+exit /b !MSINOTRUN!
 
 :REMOVE_MSI
 rmdir /s /q "!MSIDIR!" >nul 2>&1

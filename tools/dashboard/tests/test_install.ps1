@@ -10,27 +10,50 @@ function Copy-Fake($sb, $destination) {
     Copy-Item -LiteralPath (Join-Path $sb.Bin 'winget.exe') -Destination $destination
 }
 
-# The download and the installer must resolve to the fakes before any bat may run.
+# msiexec is a GUI program, which PowerShell does not wait for unless told to. So is its fake.
+$guiFake = Join-Path (New-TempRoot) 'fake-gui.exe'
+Add-Type -TypeDefinition ([IO.File]::ReadAllText($FakeSource)) -OutputAssembly $guiFake -OutputType WindowsApplication
+
+# The harmless stand-in for the installer: validly signed, a copy of a Windows program.
+$signed = Join-Path (New-TempRoot) 'signed.msi'
+Copy-Item -LiteralPath "$env:SystemRoot\System32\cmd.exe" -Destination $signed
+$signature = Get-AuthenticodeSignature -LiteralPath $signed
+$subject = $signature.SignerCertificate.Subject
+
+# The download and the installer must resolve to the fakes before any bat may run: for cmd, and for
+# PowerShell, which is what starts msiexec.
 function Assert-InstallersFaked($sb) {
     Use-Sandbox $sb @{} {
-        foreach ($n in 'powershell', 'msiexec') {
-            $r = Start-SandboxCmd $sb "%SystemRoot%\System32\where.exe `$PATH:$n" ''
+        $probes = @(
+            "%SystemRoot%\System32\where.exe `$PATH:powershell",
+            "%SystemRoot%\System32\where.exe `$PATH:msiexec",
+            "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -NonInteractive -Command `"(Get-Command msiexec.exe -CommandType Application)[0].Source`"")
+        foreach ($probe in $probes) {
+            $r = Start-SandboxCmd $sb $probe ''
             $first = @($r.out -split "`r?`n" | Where-Object { $_ })[0]
             if (-not "$first".StartsWith($sb.Bin + '\', [StringComparison]::OrdinalIgnoreCase)) {
-                throw "SANDBOX GUARD: $n resolves outside the sandbox: $first"
+                throw "SANDBOX GUARD: resolves outside the sandbox: $first ($probe)"
             }
         }
     }
 }
 
-function New-InstallSandbox {
+# Unless -ShippedSigner, the copy of the bat expects the publisher of the stand-in instead of GitHub,
+# so that its own lock, check and install step run for real.
+function New-InstallSandbox([switch]$ShippedSigner) {
     $box = New-Sandbox
-    foreach ($n in 'net.exe', 'powershell.exe', 'ping.exe', 'msiexec.exe') { Copy-Fake $box (Join-Path $box.Bin $n) }
+    foreach ($n in 'net.exe', 'powershell.exe', 'ping.exe') { Copy-Fake $box (Join-Path $box.Bin $n) }
+    Copy-Item -LiteralPath $guiFake -Destination (Join-Path $box.Bin 'msiexec.exe')
     New-Item -ItemType Directory -Path (Join-Path $box.Root 'temp') | Out-Null
     # Nothing may open (browser, RUN.bat): every "start" in the copy only leaves a mark.
     $bat = Join-Path $box.Kit 'INSTALL.bat'
     $text = [regex]::Replace([IO.File]::ReadAllText($bat), '(?m)^(\s*)start ""', '$1echo ##OPENED')
     if ($text -match '(?m)^\s*start\s') { throw 'SANDBOX GUARD: INSTALL.bat can still open something' }
+    if (-not $ShippedSigner) {
+        $want = [regex]::Match($text, '\$want=(.+? -f \$q);')
+        if (-not $want.Success) { throw 'expected signer not found in INSTALL.bat' }
+        $text = $text.Replace($want.Groups[1].Value, "'$subject'")
+    }
     [IO.File]::WriteAllText($bat, $text, (New-Object Text.UTF8Encoding($false)))
     Assert-InstallersFaked $box
     $box
@@ -43,10 +66,11 @@ function Add-Scoop($sb, [string]$body = '') {
     [IO.File]::WriteAllText((Join-Path $sb.Bin 'scoop.cmd'), "@echo off`r`n>>`"%FAKE_LOG%`" echo scoop %*`r`n$body`r`n")
 }
 $scoopInstalls = 'mkdir "%USERPROFILE%\scoop\apps\gh\current\bin" >nul 2>&1' + "`r`n" +
-    'copy "%~dp0msiexec.exe" "%USERPROFILE%\scoop\apps\gh\current\bin\gh.exe" >nul'
+    'copy "%~dp0powershell.exe" "%USERPROFILE%\scoop\apps\gh\current\bin\gh.exe" >nul'
 
 function Invoke-Install($sb, [hashtable]$extra = @{}, [string]$argString = '--gui', [string]$typed = '') {
-    $envTable = @{ TEMP = "$($sb.Root)\temp"; TMP = "$($sb.Root)\temp" }
+    # What the fake download delivers; FAKE_MSI_FILE=$null gives an unsigned dummy instead.
+    $envTable = @{ TEMP = "$($sb.Root)\temp"; TMP = "$($sb.Root)\temp"; FAKE_MSI_FILE = $signed }
     foreach ($k in $extra.Keys) { $envTable[$k] = $extra[$k] }
     Invoke-Bat $sb 'INSTALL.bat' $argString $envTable $typed
 }
@@ -58,6 +82,19 @@ function Test-Gui($r, [string]$result, [string]$name) {
     Assert-Equal (Get-Steps $r) "install:$result" "$name`: one install:$result line"
     Assert-True (-not $r.out.Contains('##OPENED') -and $r.out -notmatch '\[y/N\]|\[Y/n\]|\[1-2\]|\. \. \.') "$name`: nothing opened or asked"
 }
+
+# the guards themselves. The command is harmless: were it forwarded, it would only set a string.
+Assert-True ($signature.Status -eq 'Valid' -and $subject -notlike '*GitHub*') 'the stand-in is validly signed by another publisher'
+$bytes = [IO.File]::ReadAllBytes($guiFake)
+Assert-Equal ([BitConverter]::ToUInt16($bytes, [BitConverter]::ToInt32($bytes, 0x3C) + 92)) 2 'fake msiexec is a GUI program'
+$sb = New-InstallSandbox
+$ask = "`"$($sb.Bin)\powershell.exe`" -NoProfile -Command `"`$x='Get-AuthenticodeSignature & msiexec.exe '; exit 0`""
+Assert-Equal (Use-Sandbox $sb @{} { Start-SandboxCmd $sb $ask '' }).code 0 'guard: forwards while msiexec is the fake'
+Remove-Item -LiteralPath (Join-Path $sb.Bin 'msiexec.exe')
+Assert-Equal (Use-Sandbox $sb @{} { Start-SandboxCmd $sb $ask '' }).code 97 'guard: not forwarded when PATH gives the real msiexec'
+$blocked = $false
+try { Assert-InstallersFaked $sb } catch { $blocked = "$_" -like '*SANDBOX GUARD*' }
+Assert-True $blocked 'guard: no test runs when PATH gives the real msiexec'
 
 # new install: the new gh is not on PATH, and no admin rights are asked for
 $sb = New-InstallSandbox
@@ -179,21 +216,54 @@ foreach ($body in '', 'exit /b 1') {
 }
 
 # neither tool -> the official .msi (download and msiexec are fakes)
-function New-MsiSandbox {
-    $box = New-InstallSandbox
+function New-MsiSandbox([switch]$ShippedSigner) {
+    $box = New-InstallSandbox -ShippedSigner:$ShippedSigner
     Remove-Item -LiteralPath (Join-Path $box.Bin 'gh.exe'), (Join-Path $box.Bin 'winget.exe')
     $box
 }
-$sb = New-MsiSandbox
-Test-Gui (Invoke-Install $sb) 'ok' 'msi'
-Assert-True ((Get-Log $sb) -match '(?m)^msiexec /i .*gh_latest_\w+\.msi /passive /norestart') 'msi: quiet install, no restart'
+function Get-MsiArg($sb) {
+    $m = [regex]::Match((Get-Log $sb), '(?m)^msiexec /i (.+?) /passive')
+    if ($m.Success) { $m.Groups[1].Value.Trim('"') } else { '' }
+}
+function Get-TempLeft($sb, [string]$dir = 'temp') { @(Get-ChildItem -LiteralPath (Join-Path $sb.Root $dir) -Recurse -Force).Count }
+# What the fake msiexec could do to the package while it ran.
+$locked = '(?m)^msiexec probe read=ok write=blocked rename=blocked folder=blocked delete=blocked\s*$'
+$exitWord = Get-Text 0xC885,0xB8CC,0x0020,0xCF54,0xB4DC
+$errorWord = Get-Text 0xC624,0xB958,0x0020,0xCF54,0xB4DC
 
+$folders = foreach ($run in 1, 2) {
+    $sb = New-MsiSandbox
+    Test-Gui (Invoke-Install $sb) 'ok' "msi run $run"
+    $log = Get-Log $sb
+    Assert-True ($log -match '(?m)^msiexec /i .*gh_latest_\w+\.msi /passive /norestart') "msi run $run`: quiet install, no restart"
+    Assert-True ($log -match $locked) "msi run $run`: the file cannot be changed while msiexec runs"
+    Assert-True ($log -match '(?m)^msiexec done') "msi run $run`: msiexec was waited for"
+    $msi = Get-MsiArg $sb
+    Assert-True ($msi -match '\\temp\\ghkit-msi-\d+\\gh_latest_\w+\.msi$') "msi run $run`: its own folder in TEMP"
+    Assert-Equal (Get-TempLeft $sb) 0 "msi run $run`: nothing left in TEMP"
+    Split-Path (Split-Path $msi) -Leaf
+}
+Assert-True ($folders[0] -ne $folders[1]) 'msi: the folder name is new each run'
+
+# the exit code of msiexec comes through
 $sb = New-MsiSandbox
 Test-Gui (Invoke-Install $sb @{ FAKE_MSIEXEC_EXIT='3010' }) 'ok' 'msi needs a restart'
-foreach ($code in '1602', '1603') {
+foreach ($code in '1', '1602', '1603', '199999', '-1073741502') {
     $sb = New-MsiSandbox
-    Test-Gui (Invoke-Install $sb @{ FAKE_MSIEXEC_EXIT=$code }) 'fail' "msiexec $code"
+    $r = Invoke-Install $sb @{ FAKE_MSIEXEC_EXIT=$code }
+    Test-Gui $r 'fail' "msiexec $code"
+    Assert-True ($r.out.Contains("$exitWord`: $code")) "msiexec $code`: the code is shown"
+    Assert-Equal (Get-TempLeft $sb) 0 "msiexec $code`: nothing left in TEMP"
 }
+foreach ($code in '0', '3010', '1603') {
+    $sb = New-MsiSandbox
+    $r = Invoke-Install $sb @{ FAKE_MSIEXEC_EXIT=$code } '--classic' "`r`nn`r`nx"
+    Assert-Equal $r.code 0 "classic msiexec $code`: goes on as before"
+    Assert-Equal $r.out.Contains($errorWord) ($code -eq '1603') "classic msiexec $code`: warns only about a failure"
+    if ($code -eq '1603') { Assert-True ($r.out.Contains("$errorWord $code")) 'classic msiexec 1603: the code is shown' }
+    Assert-True ((Get-Log $sb) -match $locked) "classic msiexec $code`: the file cannot be changed while it runs"
+}
+
 $sb = New-MsiSandbox
 [IO.File]::WriteAllText("$($sb.Root)\temp\gh_latest_amd64.msi", 'left from before')
 Test-Gui (Invoke-Install $sb @{ FAKE_DOWNLOAD_FAIL='1' }) 'fail' 'download fails'
@@ -206,89 +276,58 @@ Add-Scoop $sb
 Test-Gui (Invoke-Install $sb) 'ok' 'msi gh without winget'
 Assert-True ((Get-Log $sb) -match '(?m)^msiexec ' -and (Get-Log $sb) -notmatch '(?m)^scoop ') 'msi gh without winget: msi, not scoop'
 
-# the .msi: a fresh folder each time, gone afterwards, checked before it runs
-function Get-MsiArg($sb) {
-    $m = [regex]::Match((Get-Log $sb), '(?m)^msiexec /i (.+?) /passive')
-    if ($m.Success) { $m.Groups[1].Value.Trim('"') } else { '' }
-}
-function Get-TempLeft($sb, [string]$dir = 'temp') { @(Get-ChildItem -LiteralPath (Join-Path $sb.Root $dir) -Recurse -Force).Count }
-
-$folders = foreach ($run in 1, 2) {
-    $sb = New-MsiSandbox
-    Test-Gui (Invoke-Install $sb) 'ok' "msi run $run"
-    $msi = Get-MsiArg $sb
-    Assert-True ($msi -match '\\temp\\ghkit-msi-\d+\\gh_latest_\w+\.msi$') "msi run $run`: its own folder in TEMP"
-    Assert-Equal (Get-TempLeft $sb) 0 "msi run $run`: nothing left in TEMP"
-    $log = Get-Log $sb
-    $check = $log.IndexOf('Get-AuthenticodeSignature')
-    Assert-True ($check -ge 0 -and $check -lt $log.IndexOf("`nmsiexec ")) "msi run $run`: signature checked first"
-    Split-Path (Split-Path $msi) -Leaf
-}
-Assert-True ($folders[0] -ne $folders[1]) 'msi: the folder name is new each run'
-
-# rejected by the check, or the check crashed: no msiexec, the manual link, nothing left
+# the shipped rule wants GitHub: a validly signed file of another publisher and an unsigned one are
+# refused, msiexec never runs, and the manual link is shown
 $link = 'https://github.com/cli/cli/releases/latest'
-foreach ($code in '1', '-1073741502') {
+foreach ($case in @(@('other publisher', $signed), @('unsigned file', $null))) {
+    $what, $file = $case
+    $sb = New-MsiSandbox -ShippedSigner
+    $r = Invoke-Install $sb @{ FAKE_MSI_FILE=$file }
+    Test-Gui $r 'fail' $what
+    Assert-True ((Get-Log $sb) -notmatch '(?m)^msiexec ') "$what`: msiexec never runs"
+    Assert-True ($r.out.Contains($link)) "$what`: manual download link"
+    Assert-Equal (Get-TempLeft $sb) 0 "$what`: file removed"
+
+    $sb = New-MsiSandbox -ShippedSigner
+    $r = Invoke-Install $sb @{ FAKE_MSI_FILE=$file } '--classic' "`r`nx"
+    Assert-Equal $r.code 2 "classic, $what`: exit 2"
+    Assert-True ((Get-Log $sb) -notmatch '(?m)^msiexec ') "classic, $what`: msiexec never runs"
+    Assert-True ($r.out.Contains($link) -and (Get-Steps $r) -eq '') "classic, $what`: manual link, no markers"
+    Assert-Equal (Get-TempLeft $sb) 0 "classic, $what`: file removed"
+}
+
+# the check and install step dies before it can do anything: the same as a refused file, whatever
+# the exit code looks like
+foreach ($code in '1', '3010', '-1073741502') {
     $sb = New-MsiSandbox
-    $r = Invoke-Install $sb @{ FAKE_SIGNATURE_EXIT=$code }
-    Test-Gui $r 'fail' "signature check $code"
-    Assert-True ((Get-Log $sb) -notmatch '(?m)^msiexec ') "signature check $code`: msiexec never runs"
-    Assert-True ($r.out.Contains($link)) "signature check $code`: manual download link"
-    Assert-Equal (Get-TempLeft $sb) 0 "signature check $code`: file removed"
+    $r = Invoke-Install $sb @{ FAKE_POWERSHELL_EXIT=$code }
+    Test-Gui $r 'fail' "PowerShell ends with $code"
+    Assert-True ((Get-Log $sb) -notmatch '(?m)^msiexec ') "PowerShell ends with $code`: msiexec never runs"
+    Assert-True ($r.out.Contains($link)) "PowerShell ends with $code`: manual download link"
+    Assert-Equal (Get-TempLeft $sb) 0 "PowerShell ends with $code`: file removed"
+
+    $sb = New-MsiSandbox
+    $r = Invoke-Install $sb @{ FAKE_POWERSHELL_EXIT=$code } '--classic' "`r`nx"
+    Assert-Equal $r.code 2 "classic, PowerShell ends with $code`: exit 2"
+    Assert-True ($r.out.Contains($link)) "classic, PowerShell ends with $code`: manual link"
 }
-$sb = New-MsiSandbox
-$r = Invoke-Install $sb @{ FAKE_SIGNATURE_EXIT='1' } '--classic' "`r`nx"
-Assert-Equal $r.code 2 'classic, rejected: exit 2'
-Assert-True ((Get-Log $sb) -notmatch '(?m)^msiexec ') 'classic, rejected: msiexec never runs'
-Assert-True ($r.out.Contains($link) -and (Get-Steps $r) -eq '') 'classic, rejected: manual link, no markers'
-Assert-Equal (Get-TempLeft $sb) 0 'classic, rejected: file removed'
 
-# the rule of the bat itself, run by Windows PowerShell on harmless files
+# a broken module of the same name on PSModulePath (PowerShell 7 leaves such a path behind)
 $sb = New-MsiSandbox
-$r = Invoke-Install $sb @{ FAKE_SIGNATURE='real' }
-Test-Gui $r 'fail' 'unsigned file'
-Assert-True ((Get-Log $sb) -notmatch '(?m)^msiexec ') 'unsigned file: msiexec never runs'
-$sb = New-MsiSandbox
-$r = Invoke-Install $sb @{ FAKE_SIGNATURE='real' } '--classic' "`r`nx"
-Assert-True ($r.code -eq 2 -and (Get-Log $sb) -notmatch '(?m)^msiexec ') 'classic, unsigned file: not run'
-
-# a valid signature of another publisher: a copy of a Windows program
-$other = Join-Path (New-TempRoot) 'other.msi'
-Copy-Item -LiteralPath "$env:SystemRoot\System32\cmd.exe" -Destination $other
-$signature = Get-AuthenticodeSignature -LiteralPath $other
-$subject = $signature.SignerCertificate.Subject
-Assert-True ($signature.Status -eq 'Valid' -and $subject -notlike '*GitHub*') 'other publisher: the test file is validly signed'
-$sb = New-MsiSandbox
-$r = Invoke-Install $sb @{ FAKE_SIGNATURE='real'; FAKE_MSI_FILE=$other }
-Test-Gui $r 'fail' 'other publisher'
-Assert-True ((Get-Log $sb) -notmatch '(?m)^msiexec ') 'other publisher: msiexec never runs'
-
-# control: with that publisher as the expected name the same file passes, also when a module of the
-# same name on PSModulePath is broken (PowerShell 7 leaves such a path behind)
-$sb = New-MsiSandbox
-$bat = Join-Path $sb.Kit 'INSTALL.bat'
-$text = [IO.File]::ReadAllText($bat)
-$expected = [regex]::Match($text, '\$want=(.+? -f \$q);')
-Assert-True $expected.Success 'control: found the expected signer in the bat'
-if ($expected.Success) {
-    $text = $text.Replace($expected.Groups[1].Value, "'$subject'")
-    [IO.File]::WriteAllText($bat, $text, (New-Object Text.UTF8Encoding($false)))
-}
 $modules = Join-Path $sb.Root 'modules'
 New-Item -ItemType Directory -Path "$modules\Microsoft.PowerShell.Security" | Out-Null
 [IO.File]::WriteAllText("$modules\Microsoft.PowerShell.Security\Microsoft.PowerShell.Security.psm1", "function Get-AuthenticodeSignature { throw 'broken' }`r`n")
-$r = Invoke-Install $sb @{ FAKE_SIGNATURE='real'; FAKE_MSI_FILE=$other; PSModulePath=$modules }
-Test-Gui $r 'ok' 'control: expected signer'
-Assert-True ((Get-Log $sb) -match '(?m)^msiexec ') 'control: msiexec runs'
+Test-Gui (Invoke-Install $sb @{ PSModulePath=$modules }) 'ok' 'broken PSModulePath'
 
 # "!" in TEMP (from a user name) stays in the path
 $sb = New-MsiSandbox
-$bang = Join-Path $sb.Root 't!x!y'
+$bang = Join-Path $sb.Root "t!x!y o'd (1) & z"
 New-Item -ItemType Directory -Path $bang | Out-Null
 $r = Invoke-Install $sb @{ TEMP=$bang; TMP=$bang }
 Test-Gui $r 'ok' "'!' in TEMP, msi"
 Assert-True ((Get-MsiArg $sb).StartsWith("$bang\ghkit-msi-")) "'!' in TEMP: msiexec gets the whole path"
-Assert-Equal (Get-TempLeft $sb 't!x!y') 0 "'!' in TEMP: nothing left"
+Assert-True ((Get-Log $sb) -match $locked) "'!' in TEMP: locked too"
+Assert-Equal (Get-TempLeft $sb "t!x!y o'd (1) & z") 0 "'!' in TEMP: nothing left"
 $sb = New-InstallSandbox
 Copy-Fake $sb (Get-ScoopGh $sb)
 Remove-Fake $sb 'gh.exe'
@@ -312,6 +351,12 @@ $download = @([IO.File]::ReadAllLines((Join-Path $KitRoot 'INSTALL.bat')) | Wher
 Assert-Equal $download.Count 1 'one download command'
 Assert-True ($download[0] -match "\`$ProgressPreference='SilentlyContinue'") 'download: no progress bar'
 Assert-Equal ([regex]::Matches($download[0], '-TimeoutSec \d+').Count) 2 'download: both requests time out'
+
+# one line runs msiexec: the one that holds the file open from before the check, and it wants GitHub
+$code = @([IO.File]::ReadAllLines((Join-Path $KitRoot 'INSTALL.bat')) | Where-Object { $_ -notmatch '^\s*REM' -and $_ -match 'msiexec' })
+Assert-Equal $code.Count 1 'one line runs msiexec'
+Assert-True ("$code" -match "Open\(\`$env:MSIPATH,'Open','Read','Read'\).*Get-AuthenticodeSignature.*& msiexec\.exe .*\| Out-Null") 'msiexec runs under the read lock'
+Assert-True ("$code".Contains("`$want='CN={0}GitHub, Inc.{0}, O={0}GitHub, Inc.{0}, L=San Francisco, S=California, C=US' -f `$q;")) 'the shipped signer is GitHub'
 
 # no branch of the gui part asks, pauses or opens anything
 $source = [IO.File]::ReadAllText((Join-Path $KitRoot 'INSTALL.bat'))
