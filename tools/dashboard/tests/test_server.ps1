@@ -36,7 +36,7 @@ $page = Invoke-Http 'GET' "$($s.base)/?k=$($s.token)" '' $null
 Assert-Equal $page.code 200 'screen'
 Assert-True ($page.headers['Content-Type'] -like 'text/html*utf-8') 'screen: html, UTF-8'
 Assert-True (-not $page.text.Contains('__KIT_')) 'screen: every placeholder is filled in'
-Assert-True ($page.text.Contains($s.token) -and $page.text.Contains('data-screen="home"')) 'screen: token and screen name'
+Assert-True ($page.text.Contains($s.token) -and $page.text.Contains('data-start="home"')) 'screen: token and screen name'
 $csp = $page.headers['Content-Security-Policy']
 Assert-True ($csp -cmatch "script-src 'nonce-([A-Za-z0-9+/=]+)'") 'CSP with a nonce'
 $nonce = $Matches[1]
@@ -121,7 +121,7 @@ $items = '[{"number":7,"title":"<script>\"''' + $korean + '","state":"OPEN","isD
 [IO.File]::WriteAllText("$($json.FullName)\pr.json", $items, $utf8)
 [IO.File]::WriteAllText("$($json.FullName)\repo.json", '[{"nameWithOwner":"me/app"}]', $utf8)
 $s = Start-TestServer $sb 'uninstall' @{ FAKE_ACCOUNTS=$one; FAKE_JSON_DIR=$json.FullName }
-Assert-True ((Invoke-Http 'GET' "$($s.base)/?k=$($s.token)" '' $null).text.Contains('data-screen="uninstall"')) 'the asked screen'
+Assert-True ((Invoke-Http 'GET' "$($s.base)/?k=$($s.token)" '' $null).text.Contains('data-start="uninstall"')) 'the asked screen'
 Assert-Equal ((Get-Api $s '/api/repos').body.repos -join ',') 'me/app' 'repos'
 Assert-Equal (Post $s '/api/open' @{url='https://github.com/me/app/pull/7'}).code 400 'a link no list has shown yet'
 $list = (Get-Api $s '/api/items?repo=%20https%3A%2F%2Fgithub.com%2Fme%2Fapp%2F%20&tab=pr').body

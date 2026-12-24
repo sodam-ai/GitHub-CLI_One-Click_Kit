@@ -90,7 +90,7 @@ foreach ($folder in $null, 'x!y! & (kit)') {
         $s = ConvertFrom-Ready $ready[0].DirectoryName
         Assert-True (-not $r.out.Contains($s.token)) "$title`: the token is not shown"
         $page = Invoke-Http 'GET' "$($s.base)/?k=$($s.token)" '' $null
-        Assert-True ($page.text.Contains("data-screen=`"$screen`"")) "$title`: screen $screen"
+        Assert-True ($page.text.Contains("data-start=`"$screen`"")) "$title`: screen $screen"
         Post $s '/api/quit' @{} | Out-Null
         $until = (Get-Date).AddSeconds(15)
         while ((Test-Path -LiteralPath $s.dir) -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 200 }
