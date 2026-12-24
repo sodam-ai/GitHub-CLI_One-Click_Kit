@@ -127,6 +127,114 @@ Use-Sandbox $sb @{ FAKE_ACCOUNTS='github.com|bob|error;github.com|alice|success'
     Assert-True (-not (Get-AuthState).loggedIn) 'no --json: expired active account is logged out'
 }
 
+# ---- a call that times out is an error, not "logged out" ----
+# Get-AuthState has no time limit to set, so Invoke-Gh is wrapped: the named command reports
+# the timeout that the real Invoke-Gh reports (checked further down), the others run the fake.
+$realInvoke = ${function:Invoke-Gh}
+function Get-StateWithHang([string]$hang) {
+    function Invoke-Gh([string]$Arguments, [int]$TimeoutMs = 60000) {
+        if ($Arguments -ceq $hang) { return @{ code = -1; out = ''; err = 'timeout' } }
+        & $realInvoke $Arguments $TimeoutMs
+    }
+    Get-AuthState
+}
+$two = 'github.com|alice|success;github.com|bob|error'
+Use-Sandbox $sb @{ FAKE_ACCOUNTS=$two; FAKE_NO_JSON='1' } {
+    $a = Get-StateWithHang 'auth status --active'
+    Assert-True ((-not $a.loggedIn) -and $a.error.id -eq 'timeout') 'no --json: a timeout on --active is an error'
+    $a = Get-StateWithHang 'auth status'
+    Assert-True ($a.loggedIn -and (-not $a.hasStale) -and $a.error.id -eq 'timeout') 'no --json: a timeout on the plain status is not a stale account'
+}
+Use-Sandbox $sb @{ FAKE_ACCOUNTS='github.com|bob|error'; FAKE_NO_JSON='1' } {
+    $a = Get-StateWithHang 'auth status --help'
+    Assert-True ((-not $a.loggedIn) -and $a.error.id -eq 'timeout') 'a timeout on --help is an error'
+}
+Use-Sandbox $sb @{ FAKE_ACCOUNTS=$two; FAKE_OLD_GH='1' } {
+    $a = Get-StateWithHang 'auth status'
+    Assert-True ((-not $a.loggedIn) -and (-not $a.hasStale) -and $a.error.id -eq 'timeout') 'old gh: a timeout on the plain status is an error'
+}
+Use-Sandbox $sb @{ FAKE_ACCOUNTS='github.com|alice|timeout' } {
+    $a = Get-AuthState
+    Assert-True ((-not $a.loggedIn) -and $a.error.id -eq 'timeout') 'a login gh could not check is a timeout, not logged out'
+    Assert-True ($a.stale.Count -eq 0 -and -not $a.hasStale) 'and is not called expired'
+}
+Use-Sandbox $sb @{ FAKE_ACCOUNTS='github.com|alice|success;github.com|bob|timeout' } {
+    $a = Get-AuthState
+    Assert-True ($a.loggedIn -and $null -eq $a.error) 'a timeout of an account not in use changes nothing'
+}
+
+# ---- gh's default host: GH_HOST, else the only logged in host, else github.com ----
+Assert-Equal (ConvertTo-RepoName 'https://github.com/me/app' 'ghe.corp.com') 'github.com/me/app' 'a github.com url stays on github.com when another host is the default'
+Assert-Equal (ConvertTo-RepoName 'https://github.com/me/app' 'github.com') 'me/app' 'and is shortened when github.com is the default'
+Assert-Equal (ConvertTo-RepoName 'https://github.com/me/app' $null) 'github.com/me/app' 'and is kept whole when the default is unknown'
+Assert-Equal (ConvertTo-RepoName 'me/app' 'ghe.corp.com') 'me/app' 'owner/repo stays for gh to place'
+$rel = @(ConvertTo-RepoItems 'release' '[{"tagName":"v1"}]' 'me/app' 'ghe.corp.com')
+Assert-Equal $rel[0].url 'https://ghe.corp.com/me/app/releases/tag/v1' 'release url on the default host'
+$rel = @(ConvertTo-RepoItems 'release' '[{"tagName":"v1"}]' 'me/app' $null)
+Assert-True ($null -eq $rel[0].url) 'no release url when the default host is unknown'
+
+$entBox = New-Sandbox
+$entData = Join-Path $entBox.Root 'json'
+Set-FakeJson $entData 'release' '[{"tagName":"v1"}]'
+Set-FakeJson $entData 'pr' '[]'
+$sb = $entBox
+$only = 'ghe.corp.com|alice|success'
+Use-Sandbox $sb @{ FAKE_ACCOUNTS=$only; FAKE_JSON_DIR=$entData } {
+    $a = Get-AuthState
+    Assert-True ($a.loggedIn -and $a.account -eq 'alice') 'Enterprise only: logged in'
+    Assert-Equal $a.defaultHost 'ghe.corp.com' 'Enterprise only: the default host'
+    $r = Get-RepoItems 'release' 'me/app'
+    Assert-Equal $r.items[0].url 'https://ghe.corp.com/me/app/releases/tag/v1' 'Enterprise only: release link'
+    [IO.File]::WriteAllText($sb.FakeLog, '')
+    Get-RepoItems 'pr' 'https://github.com/me/app' | Out-Null
+    Assert-True ([IO.File]::ReadAllText($sb.FakeLog).Contains('gh pr list --repo github.com/me/app ')) 'Enterprise only: a github.com address is asked on github.com'
+    [IO.File]::WriteAllText($sb.FakeLog, '')
+    Get-RepoItems 'pr' 'me/app' | Out-Null
+    Assert-True (-not [IO.File]::ReadAllText($sb.FakeLog).Contains('auth status')) 'owner/repo needs no login query for a PR list'
+    [IO.File]::WriteAllText($sb.FakeLog, '')
+    $r = Get-RepoItems 'release' 'me/app' 'other.corp.com'
+    Assert-Equal $r.items[0].url 'https://other.corp.com/me/app/releases/tag/v1' 'the host that was passed in is used'
+    Assert-True (-not [IO.File]::ReadAllText($sb.FakeLog).Contains('auth status')) 'and gh is not asked for it'
+}
+Use-Sandbox $sb @{ FAKE_ACCOUNTS=$only; FAKE_NO_JSON='1' } {
+    Assert-Equal (Get-AuthState).defaultHost 'ghe.corp.com' 'Enterprise only, no --json: host from the plain status'
+}
+Use-Sandbox $sb @{ FAKE_ACCOUNTS=$only; FAKE_OLD_GH='1' } {
+    Assert-Equal (Get-AuthState).defaultHost 'ghe.corp.com' 'Enterprise only, old gh: host from the plain status'
+}
+Use-Sandbox $sb @{ FAKE_ACCOUNTS='ghe.corp.com|alice|success;ghe.corp.com|bob|error' } {
+    Assert-Equal (Get-AuthState).defaultHost 'ghe.corp.com' 'two accounts on one host are one host'
+}
+Use-Sandbox $sb @{ FAKE_ACCOUNTS='ghe.corp.com|alice|success;github.com|carol|success' } {
+    Assert-Equal (Get-AuthState).defaultHost 'github.com' 'two hosts: github.com'
+}
+Use-Sandbox $sb @{} {
+    Assert-Equal (Get-AuthState).defaultHost 'github.com' 'no login: github.com'
+}
+Use-Sandbox $sb @{ FAKE_ACCOUNTS=$only; GH_HOST='env.corp.com'; FAKE_JSON_DIR=$entData } {
+    Assert-Equal (Get-AuthState).defaultHost 'env.corp.com' 'GH_HOST wins'
+    Assert-Equal (Get-RepoItems 'release' 'me/app').items[0].url 'https://env.corp.com/me/app/releases/tag/v1' 'also for release links'
+    Assert-Equal (ConvertTo-RepoName 'https://github.com/me/app') 'me/app' 'ConvertTo-RepoName reads no environment variable'
+}
+Use-Sandbox $sb @{ FAKE_ACCOUNTS=$only; FAKE_JSON_DIR=$entData } {
+    function Invoke-Gh([string]$Arguments, [int]$TimeoutMs = 60000) {
+        if ($Arguments.StartsWith('auth ')) { return @{ code = -1; out = ''; err = 'timeout' } }
+        & $realInvoke $Arguments $TimeoutMs
+    }
+    Assert-True ($null -eq (Get-AuthState).defaultHost) 'the host is unknown when gh cannot be asked'
+    Assert-True ($null -eq (Get-RepoItems 'release' 'me/app').items[0].url) 'and no link is guessed'
+}
+$sb = New-Sandbox
+Copy-Item -LiteralPath "$($sb.Bin)\gh.exe" -Destination "$($sb.Bin)\ping.exe"
+Use-Sandbox $sb @{ FAKE_ACCOUNTS=$two; FAKE_NO_JSON='1' } {
+    function Invoke-Gh([string]$Arguments, [int]$TimeoutMs = 60000) {
+        if ($Arguments -ceq 'auth status') { return @{ code = -1; out = ''; err = 'timeout' } }
+        & $realInvoke $Arguments $TimeoutMs
+    }
+    $d = @(Get-Diagnosis)
+    Assert-True ($d[3].ok -and $null -eq $d[3].detail) 'diagnosis: an error id never stands in for a working login'
+}
+
 # ---- repository list and items ----
 $sb = New-Sandbox
 $data = Join-Path $sb.Root 'json'
@@ -182,11 +290,6 @@ Use-Sandbox $sb @{ FAKE_GH_FAIL='populate the GH_TOKEN variable, not gho_abc123'
     $r = Get-RepoList
     Assert-Equal $r.error.id 'not_logged_in' 'exit code 4 of gh means log in first'
     Assert-Equal $r.error.detail 'populate the GH_TOKEN variable, not ***' 'a token in an error text is masked, the text stays'
-}
-Use-Sandbox $sb @{ GH_HOST='ghe.corp.com' } {
-    Assert-Equal (ConvertTo-RepoName 'https://github.com/me/app') 'github.com/me/app' 'github.com url stays on github.com when GH_HOST points elsewhere'
-    $rel = @(ConvertTo-RepoItems 'release' '[{"tagName":"v1"}]' 'me/app')
-    Assert-Equal $rel[0].url 'https://ghe.corp.com/me/app/releases/tag/v1' 'release url follows GH_HOST'
 }
 
 # ---- Invoke-Gh itself ----

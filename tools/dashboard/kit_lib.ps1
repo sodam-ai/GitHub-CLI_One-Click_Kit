@@ -7,7 +7,9 @@
 
 # Returns owner/repo or host/owner/repo, or $null. This is the only barrier between text typed
 # in the window and a gh command line, so it accepts a whole match and nothing else.
-function ConvertTo-RepoName([string]$Text) {
+# $DefaultHost: where gh takes a bare owner/repo (defaultHost of Get-AuthState); '' or $null
+# when unknown.
+function ConvertTo-RepoName([string]$Text, [string]$DefaultHost = 'github.com') {
     # Spaces and tabs only: a line break anywhere must fail the match below.
     $name = $Text.Trim(' ', "`t")
     $isUrl = $name -match '\Ahttps?://'
@@ -22,7 +24,7 @@ function ConvertTo-RepoName([string]$Text) {
     # An address needs all three parts: https://owner/repo would name a host, not an owner.
     if ($isUrl -and -not $hostName) { return $null }
     # A github.com address becomes owner/repo, unless gh would then take it to another host.
-    if ($isUrl -and $hostName -eq 'github.com' -and (-not $env:GH_HOST -or $env:GH_HOST -eq 'github.com')) { $hostName = '' }
+    if ($isUrl -and $hostName -eq 'github.com' -and $DefaultHost -eq 'github.com') { $hostName = '' }
     if ($hostName) { return "$hostName/$owner/$repo" }
     "$owner/$repo"
 }
@@ -136,11 +138,20 @@ function Get-GhVersion {
     if ($result.code -eq 0 -and $result.out -match 'gh version (\S+)') { $Matches[1] }
 }
 
-# @{ loggedIn; account; stale = @(logins); hasStale; error }
+# gh's own default host: GH_HOST, else the only host it has a login for, else github.com.
+function Select-DefaultHost($Hosts) {
+    if ($env:GH_HOST) { return $env:GH_HOST }
+    $known = @($Hosts | Sort-Object -Unique)
+    if ($known.Count -eq 1) { return $known[0] }
+    'github.com'
+}
+
+# @{ loggedIn; account; stale = @(logins); hasStale; defaultHost; error }
+# defaultHost is $null when gh could not be asked and GH_HOST is not set.
 # loggedIn follows the active account, like RUN.bat :CHECK_AUTH. Without --json (older gh)
 # account is $null and stale is empty; hasStale still says that some stored login has failed.
 function Get-AuthState {
-    $state = @{ loggedIn = $false; account = $null; stale = @(); hasStale = $false; error = $null }
+    $state = @{ loggedIn = $false; account = $null; stale = @(); hasStale = $false; defaultHost = $env:GH_HOST; error = $null }
     $result = Invoke-Gh 'auth status --json hosts --jq ".hosts[][]|[.host,.login,.state,.active]|@tsv"'
     if ($result.code -eq -1) {
         $state.error = Get-GhError $result
@@ -151,28 +162,46 @@ function Get-AuthState {
                 $f = $line -split "`t"
                 if ($f.Count -eq 4) { @{ host = $f[0]; login = $f[1]; state = $f[2]; active = ($f[3] -eq 'true') } }
             })
+        $state.defaultHost = Select-DefaultHost @($rows | ForEach-Object { $_.host })
         $active = @($rows | Where-Object { $_.active })
         if ($active.Count -gt 0 -and @($active | Where-Object { $_.state -ne 'success' }).Count -eq 0) {
-            $wanted = if ($env:GH_HOST) { $env:GH_HOST } else { 'github.com' }
-            $main = @(@($active | Where-Object { $_.host -eq $wanted }) + $active)[0]
+            $main = @(@($active | Where-Object { $_.host -eq $state.defaultHost }) + $active)[0]
             $state.loggedIn = $true
             $state.account = $main.login
         }
         # 'timeout' is a login that could not be checked, not an expired one.
         $state.stale = @($rows | Where-Object { $_.state -eq 'error' } | ForEach-Object { $_.login })
         $state.hasStale = $state.stale.Count -gt 0
+        if (@($active | Where-Object { $_.state -eq 'timeout' }).Count -gt 0) { $state.error = @{ id = 'timeout'; detail = '' } }
         return $state
     }
     # The same order as RUN.bat: --active decides; only a gh without it is judged by plain status.
-    if ((Invoke-Gh 'auth status --active').code -eq 0) {
+    # A call without an exit code (timed out, not started) is an error, not "logged out".
+    $active = Invoke-Gh 'auth status --active'
+    if ($active.code -eq -1) {
+        $state.error = Get-GhError $active
+        return $state
+    }
+    $plain = Invoke-Gh 'auth status'
+    if ($plain.code -eq -1) {
+        $state.loggedIn = $active.code -eq 0
+        $state.error = Get-GhError $plain
+        return $state
+    }
+    # The plain status names each host on a line of its own.
+    $state.defaultHost = Select-DefaultHost @(($plain.out + "`n" + $plain.err) -split "`r?`n" |
+            Where-Object { $_ -match '\A[A-Za-z0-9][A-Za-z0-9.-]*\s*\z' } | ForEach-Object { $_.Trim() })
+    if ($active.code -eq 0) {
         $state.loggedIn = $true
-        $state.hasStale = (Invoke-Gh 'auth status').code -ne 0
+        $state.hasStale = $plain.code -ne 0
         return $state
     }
     $help = Invoke-Gh 'auth status --help'
-    if (-not ($help.out + $help.err).Contains('--active')) {
-        $state.loggedIn = (Invoke-Gh 'auth status').code -eq 0
+    if ($help.code -eq -1) {
+        $state.error = Get-GhError $help
+        return $state
     }
+    if (-not ($help.out + $help.err).Contains('--active')) { $state.loggedIn = $plain.code -eq 0 }
     $state
 }
 
@@ -192,16 +221,14 @@ function Get-RepoList {
 # Titles are passed on as they are: the screen must show them as text, never as HTML.
 # state: open|merged|closed|draft|latest|prerelease|success|failure|running, or '' for an
 # ordinary release. url is https or $null.
-function ConvertTo-RepoItems([string]$Tab, [string]$Json, [string]$Repo) {
+function ConvertTo-RepoItems([string]$Tab, [string]$Json, [string]$Repo, [string]$DefaultHost = 'github.com') {
+    # No release link rather than one to a guessed host.
     $releaseBase = $null
-    $name = ConvertTo-RepoName $Repo
+    $name = ConvertTo-RepoName $Repo $DefaultHost
     if ($name) {
         $parts = @($name -split '/')
-        if ($parts.Count -eq 2) {
-            $hostName = if ($env:GH_HOST -cmatch '\A[A-Za-z0-9][A-Za-z0-9.-]*\z') { $env:GH_HOST } else { 'github.com' }
-            $parts = @($hostName) + $parts
-        }
-        $releaseBase = 'https://' + ($parts -join '/') + '/releases/tag/'
+        if ($parts.Count -eq 2) { $parts = @($DefaultHost) + $parts }
+        if ($parts[0] -cmatch '\A[A-Za-z0-9][A-Za-z0-9.-]*\z') { $releaseBase = 'https://' + ($parts -join '/') + '/releases/tag/' }
     }
     foreach ($item in (ConvertFrom-JsonList $Json)) {
         $state = ''
@@ -240,8 +267,9 @@ function ConvertTo-RepoItems([string]$Tab, [string]$Json, [string]$Repo) {
 }
 
 # @{ items; error }. Tab: pr|issue|release|run. items is $null when there is an error.
-function Get-RepoItems([string]$Tab, [string]$Repo) {
-    $name = ConvertTo-RepoName $Repo
+# Pass $DefaultHost (defaultHost of Get-AuthState); without it gh is asked when it matters.
+function Get-RepoItems([string]$Tab, [string]$Repo, [string]$DefaultHost) {
+    $name = ConvertTo-RepoName $Repo $DefaultHost
     if (-not $name) { return @{ items = $null; error = @{ id = 'bad_repo'; detail = '' } } }
     $query = @{
         pr      = 'pr list --repo {0} --state all --limit 30 --json number,title,state,isDraft,url,updatedAt'
@@ -250,10 +278,16 @@ function Get-RepoItems([string]$Tab, [string]$Repo) {
         run     = 'run list --repo {0} --limit 30 --json databaseId,displayTitle,status,conclusion,createdAt,url'
     }
     if (-not $query.ContainsKey($Tab)) { return @{ items = $null; error = @{ id = 'bad_tab'; detail = '' } } }
+    # The host only matters to a release link and to a github.com address.
+    if (-not $PSBoundParameters.ContainsKey('DefaultHost')) {
+        $DefaultHost = 'github.com'
+        if ($Tab -eq 'release' -or $Repo -match '://github\.com/') { $DefaultHost = (Get-AuthState).defaultHost }
+    }
+    $name = ConvertTo-RepoName $Repo $DefaultHost
     $result = Invoke-Gh ($query[$Tab] -f $name)
     $problem = Get-GhError $result
     if ($problem) { return @{ items = $null; error = $problem } }
-    try { @{ items = @(ConvertTo-RepoItems $Tab $result.out $name); error = $null } }
+    try { @{ items = @(ConvertTo-RepoItems $Tab $result.out $name $DefaultHost); error = $null } }
     catch { @{ items = $null; error = @{ id = 'bad_output'; detail = '' } } }
 }
 
@@ -284,7 +318,7 @@ function Get-Diagnosis {
 
     $auth = Get-AuthState
     $detail = $auth.account
-    if ($auth.error) { $detail = $auth.error.id }
+    if ($auth.error -and -not $auth.loggedIn) { $detail = $auth.error.id }
     @{ id = 'auth'; ok = $auth.loggedIn; detail = $detail; stale = $auth.stale; hasStale = $auth.hasStale }
 }
 
