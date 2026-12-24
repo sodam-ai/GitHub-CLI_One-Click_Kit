@@ -1,5 +1,17 @@
 @echo off
+setlocal
 chcp 65001 >nul
+REM Keep this block above the first Korean line. cmd fixes its double-byte table when it starts,
+REM and chcp does not renew it: on a Korean console (949) it would lose the end of UTF-8 lines and
+REM run pieces of them. So run this file again in a cmd that starts on code page 65001.
+REM "call exit" passes the exit code on; cmd /c alone loses one that was set inside ( ).
+if defined GHKIT_UTF8 goto :UTF8_READY
+set "GHKIT_UTF8=1"
+set "GHKIT_SELF=%~f0"
+"%ComSpec%" /d /c @"%%GHKIT_SELF%%" %* ^& call exit %%^^errorlevel%%
+exit /b %errorlevel%
+:UTF8_READY
+set "GHKIT_UTF8="
 setlocal EnableDelayedExpansion
 title GitHub CLI - 설치 도구
 
@@ -11,7 +23,7 @@ echo.
 echo ============================================
 echo   GitHub CLI - 원클릭 설치 도구
 echo ============================================
-echo   설치 위치: %SCRIPT_DIR%
+echo   설치 위치: !SCRIPT_DIR!
 echo ============================================
 echo.
 echo   GitHub CLI 는 GitHub 를 명령어로 다루는 공식 도구입니다.

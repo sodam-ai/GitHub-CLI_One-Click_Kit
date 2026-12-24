@@ -23,8 +23,7 @@ function Get-Head($r) { ($r.out -split '\[17\]', 2)[0] }
 $sb = New-Sandbox
 
 # header state
-# cmd already misreads a few UTF-8 lines of the untouched menu, so "no error" is not the
-# baseline: every check below compares with what the plain main menu itself prints.
+# test_bat_lines.ps1 checks that no screen causes a cmd error; the checks below compare with this run.
 $plain = Invoke-Run $sb '' @{ FAKE_ACCOUNTS=$healthy } "0`r`n"
 $mainErr = $plain.err
 Assert-True ($plain.out.Contains($KO.LoggedIn)) 'healthy accounts are logged in'

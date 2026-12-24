@@ -34,6 +34,7 @@ public static class Fake
         if (name == "git") return Git(args);
         if (name == "robocopy") return Code("FAKE_ROBOCOPY_EXIT");
         if (name == "findstr") return Code("FAKE_FINDSTR_EXIT");
+        if (name == "net") return Code("FAKE_NET_EXIT");
         return 0;
     }
 

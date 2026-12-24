@@ -1,5 +1,17 @@
 @echo off
+setlocal
 chcp 65001 >nul
+REM Keep this block above the first Korean line. cmd fixes its double-byte table when it starts,
+REM and chcp does not renew it: on a Korean console (949) it would lose the end of UTF-8 lines and
+REM run pieces of them. So run this file again in a cmd that starts on code page 65001.
+REM "call exit" passes the exit code on; cmd /c alone loses one that was set inside ( ).
+if defined GHKIT_UTF8 goto :UTF8_READY
+set "GHKIT_UTF8=1"
+set "GHKIT_SELF=%~f0"
+"%ComSpec%" /d /c @"%%GHKIT_SELF%%" %* ^& call exit %%^^errorlevel%%
+exit /b %errorlevel%
+:UTF8_READY
+set "GHKIT_UTF8="
 
 REM 키트 경로는 지연 확장을 켜기 전에 담습니다. 켠 뒤에 담으면 폴더 이름의 ! 가 사라집니다.
 setlocal DisableDelayedExpansion

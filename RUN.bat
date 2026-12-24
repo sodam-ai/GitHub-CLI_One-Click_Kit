@@ -1,5 +1,17 @@
 @echo off
+setlocal
 chcp 65001 >nul
+REM Keep this block above the first Korean line. cmd fixes its double-byte table when it starts,
+REM and chcp does not renew it: on a Korean console (949) it would lose the end of UTF-8 lines and
+REM run pieces of them. So run this file again in a cmd that starts on code page 65001.
+REM "call exit" passes the exit code on; cmd /c alone loses one that was set inside ( ).
+if defined GHKIT_UTF8 goto :UTF8_READY
+set "GHKIT_UTF8=1"
+set "GHKIT_SELF=%~f0"
+"%ComSpec%" /d /c @"%%GHKIT_SELF%%" %* ^& call exit %%^^errorlevel%%
+exit /b %errorlevel%
+:UTF8_READY
+set "GHKIT_UTF8="
 setlocal EnableDelayedExpansion
 title GitHub CLI - 제어판
 
@@ -82,7 +94,7 @@ echo   [14] 버전 확인 / 업데이트 - gh 버전 확인과 업데이트
 echo   [15] 직접 명령 입력       - gh 명령 직접 입력 [고급]
 echo.
 echo   --- 도움 ---
-echo   [16] 문제 해결            - 안 될 때 여기! 자동 점검과 해결 안내
+echo   [16] 문제 해결            - 안 될 때 여기^^! 자동 점검과 해결 안내
 echo   [17] 쉬운 시작            - 처음이세요? 1-2-3 단계로 안내 [추천]
 echo.
 echo    [0] 종료
@@ -1344,7 +1356,7 @@ call gh auth login --web
 call :CHECK_AUTH
 goto :WIZ_STEP2
 :WIZ_LOGGEDIN
-echo       이미 로그인되어 있습니다. 좋아요!
+echo       이미 로그인되어 있습니다. 좋아요^^!
 :WIZ_STEP2
 echo.
 echo   [2단계] 무엇을 해볼까요?
@@ -1371,7 +1383,7 @@ goto :WIZ_DONE
 :WIZ_DONE
 echo.
 echo ============================================
-echo   끝났습니다! 이제 메인 메뉴에서 더 많은 기능을 쓸 수 있어요.
+echo   끝났습니다^^! 이제 메인 메뉴에서 더 많은 기능을 쓸 수 있어요.
 echo ============================================
 echo.
 pause
