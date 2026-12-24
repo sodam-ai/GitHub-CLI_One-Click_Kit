@@ -78,6 +78,18 @@ foreach ($text in $bad) {
         $r.out.Contains($badFormat)) "rejects <$text>"
 }
 
+# gh looks at the local clone of the kit folder unless --repo is given
+foreach ($case in @(
+        @(3, "5`r`n5", 'pr merge 5 -R me/app'),
+        @(4, "2", 'issue create -R me/app'),
+        @(6, "2`r`nv1", 'release create v1 -R me/app'))) {
+    $menu, $typed, $expected = $case
+    $sb = New-Sandbox
+    $r = Invoke-Repo $sb "--menu $menu" @{ GH_REPO='me/app' } "$typed`r`nx0`r`n"
+    Assert-True ((Get-Log $sb).Contains("gh [me/app] $expected`r`n")) "$expected"
+    Assert-Equal $r.err '' "$expected`: no cmd error"
+}
+
 # PR create runs in the project folder; a different repo needs confirmation
 $sb = New-Sandbox
 $proj = New-Project $sb 'proj x'
@@ -149,7 +161,7 @@ $proj = New-Project $sb 'proj x'
 foreach ($n in 'gh.cmd', 'git.cmd') {
     [IO.File]::WriteAllText("$proj\$n", "@echo planted>>`"%~dp0planted.txt`"`r`n")
 }
-$envTable = @{ GH_REPO='me/app'; FAKE_FOLDER_REPO='me/app'; NoDefaultCurrentDirectoryInExePath=$null }
+$envTable = @{ GH_REPO='me/app'; FAKE_FOLDER_REPO='me/app' }
 $r = Invoke-Repo $sb '--menu 3' $envTable "2`r`n$proj`r`nx0`r`n"
 Assert-True (-not (Test-Path -LiteralPath "$proj\planted.txt")) 'gh/git from the project folder are not run'
 Assert-True ((Get-Log $sb) -match '(?m)^gh pr create') 'the real gh runs'

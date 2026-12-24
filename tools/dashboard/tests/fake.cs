@@ -144,8 +144,9 @@ public static class Fake
             if (string.IsNullOrEmpty(folder)) return 1;
             Console.WriteLine(folder);
         }
-        if (args[0] == "pr" && (Has(args, "create") || Has(args, "checkout")))
+        if ((args[0] == "pr" && (Has(args, "create") || Has(args, "checkout"))) || Has(args, "download"))
             Log("cwd " + Directory.GetCurrentDirectory());
+        if (Has(args, "download") && Flag("FAKE_DOWNLOAD_FAIL")) return 1;
         return 0;
     }
 

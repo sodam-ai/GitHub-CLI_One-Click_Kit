@@ -20,7 +20,9 @@ $KO = @{
 $CleanVars = 'GH_CONFIG_DIR','XDG_CONFIG_HOME','GH_TOKEN','GITHUB_TOKEN','GH_ENTERPRISE_TOKEN',
     'GITHUB_ENTERPRISE_TOKEN','GH_HOST','GH_REPO','FAKE_ACCOUNTS','FAKE_OLD_GH','FAKE_LOGIN','FAKE_LOGOUT_FAIL','FAKE_LOGOUT_PICKS',
     'FAKE_LOGOUT_EXIT','FAKE_ROBOCOPY_EXIT','FAKE_FINDSTR_EXIT','FAKE_NET_EXIT',
-    'FAKE_WINGET_FAIL','FAKE_WINGET_SLEEP','FAKE_JSON_DIR','FAKE_FOLDER_REPO'
+    'FAKE_WINGET_FAIL','FAKE_WINGET_SLEEP','FAKE_JSON_DIR','FAKE_FOLDER_REPO','FAKE_DOWNLOAD_FAIL',
+    # A real PC does not set this; a tool shell may, and would then hide that a bat does not.
+    'NoDefaultCurrentDirectoryInExePath'
 
 function Assert-True($cond, [string]$name) {
     if ($cond) { $TestState.Pass++; Write-Host "  PASS $name" }
@@ -166,7 +168,9 @@ function Assert-SandboxGuard($sb) {
     }
 
     # Ask cmd itself: that is what the bat will see.
-    $r = Start-SandboxCmd $sb '(set ProgramFiles & echo ----& where gh)' '' 'chcp 65001 >nul <nul & '
+    # Full paths and $PATH: keep this probe clear of the look-alikes tests plant in the current folder;
+    # only PATH could reach a real gh.
+    $r = Start-SandboxCmd $sb '(set ProgramFiles & echo ----& %SystemRoot%\System32\where.exe $PATH:gh)' '' '%SystemRoot%\System32\chcp.com 65001 >nul <nul & '
     $parts = $r.out -split '----', 2
     if ($parts.Count -ne 2) { throw "SANDBOX GUARD: unreadable probe output: $($r.out)" }
     foreach ($name in 'ProgramFiles', 'ProgramFiles(x86)') {

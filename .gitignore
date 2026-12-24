@@ -4,6 +4,9 @@ gh-config-backup/
 # 문제 해결 로그 (RUN.bat [16] 에서 생성)
 gh-help-log.txt
 
+# 릴리스·실행 결과물 내려받기 (RUN.bat [6] [7] 에서 생성)
+downloads/
+
 # 배포용 압축 파일 (GitHub Release 첨부로만 제공)
 *.7z
 *.zip

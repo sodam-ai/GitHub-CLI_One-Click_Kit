@@ -1,4 +1,7 @@
 @echo off
+set "NoDefaultCurrentDirectoryInExePath=1"
+REM Never run a program that merely lies in the current folder: downloaded files end up near the
+REM kit. It comes first because chcp below is itself looked up by name.
 setlocal
 chcp 65001 >nul
 REM Keep this block above the first Korean line. cmd fixes its double-byte table when it starts,
@@ -12,12 +15,14 @@ set "GHKIT_SELF=%~f0"
 exit /b %errorlevel%
 :UTF8_READY
 set "GHKIT_UTF8="
+REM Downloads go to a relative folder, so stand in the kit folder. This comes before delayed
+REM expansion, which would eat a ! in the path.
+cd /d "%~dp0"
 setlocal EnableDelayedExpansion
 title GitHub CLI - 제어판
 
 set "SCRIPT_DIR=%~dp0"
 set "SCRIPT_DIR=%SCRIPT_DIR:~0,-1%"
-cd /d "%SCRIPT_DIR%"
 
 REM === gh 확인 - PATH 폴백 포함 ===
 set "GH_OK=0"
@@ -429,7 +434,7 @@ goto :PR_MENU
 echo.
 set "V="
 set /p "V=  병합할 PR 번호 입력: "
-if not "!V!"=="" call gh pr merge "!V!"
+if not "!V!"=="" call gh pr merge "!V!" -R "!GH_REPO!"
 echo.
 pause
 goto :PR_MENU
@@ -506,7 +511,7 @@ echo.
 set "CH="
 set /p "CH=  선택 [0-11]: "
 if "!CH!"=="1" ( echo. & call gh issue list & echo. & pause & goto :ISSUE_MENU )
-if "!CH!"=="2" ( echo. & call gh issue create & echo. & pause & goto :ISSUE_MENU )
+if "!CH!"=="2" ( echo. & call gh issue create -R "!GH_REPO!" & echo. & pause & goto :ISSUE_MENU )
 if "!CH!"=="8" ( echo. & call gh issue status & echo. & pause & goto :ISSUE_MENU )
 if "!CH!"=="3" goto :ISS_VIEW
 if "!CH!"=="4" goto :ISS_CLOSE
@@ -725,7 +730,7 @@ goto :RELEASE_MENU
 echo.
 set "V="
 set /p "V=  태그 이름 입력 - 예: v1.0.0: "
-if not "!V!"=="" call gh release create "!V!"
+if not "!V!"=="" call gh release create "!V!" -R "!GH_REPO!"
 echo.
 pause
 goto :RELEASE_MENU
@@ -741,7 +746,7 @@ goto :RELEASE_MENU
 echo.
 set "V="
 set /p "V=  내려받을 태그 입력: "
-if not "!V!"=="" call gh release download "!V!"
+if not "!V!"=="" call gh release download "!V!" --dir downloads && echo   받은 파일은 키트 폴더 안의 downloads 폴더에 있습니다.
 echo.
 pause
 goto :RELEASE_MENU
@@ -844,7 +849,7 @@ goto :WORKFLOW_MENU
 echo.
 set "V="
 set /p "V=  결과물을 내려받을 실행 ID 입력: "
-if not "!V!"=="" call gh run download "!V!"
+if not "!V!"=="" call gh run download "!V!" --dir downloads && echo   받은 파일은 키트 폴더 안의 downloads 폴더에 있습니다.
 echo.
 pause
 goto :WORKFLOW_MENU
@@ -1461,8 +1466,6 @@ set "PROJ="
 set /p "PROJ=  프로젝트 폴더 경로 입력: "
 if defined PROJ set "PROJ=!PROJ:"=!"
 if not defined PROJ goto :PR_FOLDER_CANCEL
-REM Never start a gh or git that merely lies in the folder we are about to enter.
-set "NoDefaultCurrentDirectoryInExePath=1"
 pushd "!PROJ!" 2>nul || goto :PR_FOLDER_NOT_GIT
 git rev-parse --git-dir >nul 2>&1 || ( popd & goto :PR_FOLDER_NOT_GIT )
 set "GH_REPO="

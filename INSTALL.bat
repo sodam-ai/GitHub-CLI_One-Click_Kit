@@ -1,4 +1,7 @@
 @echo off
+set "NoDefaultCurrentDirectoryInExePath=1"
+REM Never run a program that merely lies in the current folder: downloaded files end up near the
+REM kit. It comes first because chcp below is itself looked up by name.
 setlocal
 chcp 65001 >nul
 REM Keep this block above the first Korean line. cmd fixes its double-byte table when it starts,
