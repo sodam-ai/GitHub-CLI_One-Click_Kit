@@ -22,6 +22,11 @@ set "SCRIPT_DIR=%~dp0"
 set "SCRIPT_DIR=%SCRIPT_DIR:~0,-1%"
 cd /d "%SCRIPT_DIR%"
 
+REM === 실행 방식 ===
+REM   --gui                    : 창이 부릅니다. 질문 없이 설치·업데이트하고 ##STEP 줄로 결과를 알립니다.
+REM   --classic 또는 인자 없음 : 아래처럼 질문하면서 진행합니다.
+if /i "%~1"=="--gui" goto :GUI_INSTALL
+
 echo.
 echo ============================================
 echo   GitHub CLI - 원클릭 설치 도구
@@ -114,18 +119,9 @@ set "DLGO="
 set /p "DLGO=  자동으로 받아서 설치할까요? [Y/n]: "
 if /i "!DLGO!"=="n" goto :MANUAL_GUIDE
 
-REM --- 아키텍처 판별 ---
-set "ARCHTAG=amd64"
-if /i "%PROCESSOR_ARCHITECTURE%"=="ARM64" set "ARCHTAG=arm64"
-
 echo.
-echo       최신 설치 파일을 내려받습니다... [!ARCHTAG!]
-set "MSIPATH=%TEMP%\gh_latest_!ARCHTAG!.msi"
-
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; try { $r=Invoke-RestMethod -Uri 'https://api.github.com/repos/cli/cli/releases/latest' -Headers @{'User-Agent'='gh-oneclick-kit'}; $a=$r.assets | Where-Object { $_.name -like '*windows_!ARCHTAG!.msi' } | Select-Object -First 1; if(-not $a){ throw 'msi asset not found' }; Invoke-WebRequest -Uri $a.browser_download_url -OutFile '!MSIPATH!' -UseBasicParsing; exit 0 } catch { Write-Host $_.Exception.Message; exit 1 }"
-
+call :DOWNLOAD_MSI
 if errorlevel 1 goto :DL_FAIL
-if not exist "!MSIPATH!" goto :DL_FAIL
 
 echo       설치 파일을 실행합니다... 잠시 기다려 주세요.
 call msiexec /i "!MSIPATH!" /passive
@@ -257,4 +253,142 @@ if "!GH_FOUND!"=="1" (
 )
 pause
 endlocal
+exit /b 0
+
+REM ============================================
+REM   --gui: 입력을 기다리지 않고, 브라우저도 RUN.bat 도 열지 않습니다.
+REM   종료 코드: 0=성공, 3=설치 명령 실패 또는 gh 없음
+REM   ##STEP:install:ok 또는 ##STEP:install:fail 은 실행마다 정확히 한 줄 나옵니다.
+REM ============================================
+:GUI_INSTALL
+echo.
+echo GitHub CLI 설치·업데이트를 시작합니다.
+echo Windows 허락 창이 뜨면 [예] 를 누르세요.
+echo.
+
+set "HAD_GH="
+set "FROM_SCOOP="
+call :FIND_GH
+if errorlevel 1 goto :GUI_CHECK_TOOLS
+set "HAD_GH=1"
+echo 현재 설치된 버전:
+call gh --version
+if not "!GH_EXE:\scoop\=!"=="!GH_EXE!" set "FROM_SCOOP=1"
+if defined SCOOP if /i "!GH_EXE!"=="!SCOOP!\shims\gh.exe" set "FROM_SCOOP=1"
+
+:GUI_CHECK_TOOLS
+set "HAS_WINGET="
+set "HAS_SCOOP="
+where $PATH:winget >nul 2>&1
+if not errorlevel 1 set "HAS_WINGET=1"
+where $PATH:scoop >nul 2>&1
+if not errorlevel 1 set "HAS_SCOOP=1"
+
+REM scoop 이 설치한 gh 는 scoop 으로 올립니다. 그 밖에는 winget, 없으면 scoop 으로 새로 설치합니다.
+REM scoop 이 설치하지 않은 gh 는 scoop 으로 올릴 수 없어 공식 설치 파일을 씁니다.
+set "ACTION=install"
+if defined HAD_GH set "ACTION=upgrade"
+if defined FROM_SCOOP if defined HAS_SCOOP goto :GUI_SCOOP
+if defined HAS_WINGET goto :GUI_WINGET
+if not defined HAD_GH if defined HAS_SCOOP goto :GUI_SCOOP
+goto :GUI_MSI
+
+:GUI_SCOOP
+if "!ACTION!"=="upgrade" set "ACTION=update"
+echo scoop 으로 진행합니다...
+REM scoop update 는 건너뛰거나 실패하고도 0 으로 끝날 때가 있어 출력도 함께 봅니다.
+set "SCOOP_OUT=%TEMP%\ghkit-scoop-!RANDOM!.txt"
+call scoop !ACTION! gh <nul >"!SCOOP_OUT!" 2>&1
+set "RC=!errorlevel!"
+type "!SCOOP_OUT!"
+findstr /r /c:"^ERROR " /c:"skip updating" "!SCOOP_OUT!" >nul
+if not errorlevel 1 if "!RC!"=="0" set "RC=1"
+del /q "!SCOOP_OUT!" >nul 2>&1
+goto :GUI_VERIFY
+
+:GUI_WINGET
+echo winget 으로 진행합니다...
+call winget !ACTION! --id GitHub.cli --source winget --accept-source-agreements --accept-package-agreements <nul
+set "RC=!errorlevel!"
+REM -1978335189 [0x8A15002B UPDATE_NOT_APPLICABLE]: 더 새 버전이 없다는 뜻이며 실패가 아닙니다.
+if "!RC!"=="-1978335189" set "RC=0"
+goto :GUI_VERIFY
+
+:GUI_MSI
+echo 공식 설치 파일로 진행합니다...
+call :DOWNLOAD_MSI
+if errorlevel 1 goto :GUI_DOWNLOAD_FAIL
+call msiexec /i "!MSIPATH!" /passive /norestart <nul
+set "RC=!errorlevel!"
+REM 3010: 설치는 끝났고 PC 를 다시 시작해야 한다는 뜻입니다.
+if "!RC!"=="3010" set "RC=0"
+
+REM 설치 도구의 말만 믿지 않고 gh 를 실제로 실행해 확인합니다.
+:GUI_VERIFY
+if not "!RC!"=="0" goto :GUI_COMMAND_FAIL
+call :FIND_GH
+if errorlevel 1 goto :GUI_NO_GH
+call gh --version
+if not "!errorlevel!"=="0" goto :GUI_NO_GH
+echo.
+echo 설치·업데이트를 마쳤습니다.
+echo ##STEP:install:ok
+exit /b 0
+
+:GUI_COMMAND_FAIL
+echo.
+echo [오류] 설치·업데이트에 실패했습니다. 종료 코드: !RC!
+echo Windows 허락 창에서 [예] 를 눌렀는지, 인터넷이 연결돼 있는지 확인하고 다시 시도하세요.
+goto :GUI_FAIL
+
+:GUI_DOWNLOAD_FAIL
+echo.
+echo [오류] 설치 파일을 받지 못했습니다. 인터넷 연결을 확인하고 다시 시도하세요.
+echo 직접 받기: https://github.com/cli/cli/releases/latest
+goto :GUI_FAIL
+
+:GUI_NO_GH
+echo.
+echo [오류] 설치 명령은 끝났지만 gh 를 실행할 수 없습니다. PC 를 다시 시작한 뒤 다시 확인하세요.
+
+:GUI_FAIL
+echo ##STEP:install:fail
+exit /b 3
+
+REM ============================================
+REM   아래는 위에서 call 로 부르는 부분입니다.
+REM ============================================
+
+REM 공식 설치 파일 .msi 를 MSIPATH 에 내려받습니다. 실패하면 errorlevel 1.
+:DOWNLOAD_MSI
+set "ARCHTAG=amd64"
+if /i "%PROCESSOR_ARCHITECTURE%"=="ARM64" set "ARCHTAG=arm64"
+echo       최신 설치 파일을 내려받습니다... [!ARCHTAG!]
+set "MSIPATH=%TEMP%\gh_latest_!ARCHTAG!.msi"
+REM 전에 받은 파일이 남아 있으면 실패한 내려받기가 성공처럼 보입니다.
+if exist "!MSIPATH!" del /q "!MSIPATH!" >nul 2>&1
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; try { $r=Invoke-RestMethod -Uri 'https://api.github.com/repos/cli/cli/releases/latest' -Headers @{'User-Agent'='gh-oneclick-kit'}; $a=$r.assets | Where-Object { $_.name -like '*windows_!ARCHTAG!.msi' } | Select-Object -First 1; if(-not $a){ throw 'msi asset not found' }; Invoke-WebRequest -Uri $a.browser_download_url -OutFile '!MSIPATH!' -UseBasicParsing; exit 0 } catch { Write-Host $_.Exception.Message; exit 1 }"
+if not "!errorlevel!"=="0" exit /b 1
+if not exist "!MSIPATH!" exit /b 1
+exit /b 0
+
+REM gh 를 PATH 와 기본 설치 위치에서 찾습니다. 찾으면 GH_EXE 에 경로를 담고 errorlevel 0.
+REM 방금 설치한 gh 는 이 창의 PATH 에 아직 없습니다. $PATH: 는 키트 폴더를 보지 않게 합니다.
+:FIND_GH
+call :WHERE_GH
+if defined GH_EXE exit /b 0
+set "GH_DIR="
+if exist "!ProgramFiles!\GitHub CLI\gh.exe" set "GH_DIR=!ProgramFiles!\GitHub CLI"
+if not defined GH_DIR if exist "!ProgramFiles(x86)!\GitHub CLI\gh.exe" set "GH_DIR=!ProgramFiles(x86)!\GitHub CLI"
+if not defined GH_DIR if exist "!LOCALAPPDATA!\Microsoft\WindowsApps\gh.exe" set "GH_DIR=!LOCALAPPDATA!\Microsoft\WindowsApps"
+if not defined GH_DIR if exist "!USERPROFILE!\scoop\apps\gh\current\bin\gh.exe" set "GH_DIR=!USERPROFILE!\scoop\apps\gh\current\bin"
+if not defined GH_DIR exit /b 1
+set "PATH=!GH_DIR!;!PATH!"
+call :WHERE_GH
+if not defined GH_EXE exit /b 1
+exit /b 0
+
+:WHERE_GH
+set "GH_EXE="
+for /f "delims=" %%i in ('where $PATH:gh 2^>nul') do if not defined GH_EXE set "GH_EXE=%%i"
 exit /b 0

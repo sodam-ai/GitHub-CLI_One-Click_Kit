@@ -38,6 +38,39 @@ public static class Fake
         if (name == "robocopy") return Code("FAKE_ROBOCOPY_EXIT");
         if (name == "findstr") return Code("FAKE_FINDSTR_EXIT");
         if (name == "net") return Code("FAKE_NET_EXIT");
+        if (name == "msiexec") return Msiexec();
+        if (name == "powershell") return Powershell(args);
+        return 0;
+    }
+
+    // A newly installed gh lands where the installer puts it, which is not on PATH. The place is
+    // derived from the folder of this fake, so it is always inside the sandbox.
+    static void InstallGh()
+    {
+        string dir = Path.Combine(Path.Combine(Path.GetDirectoryName(BinDir), "pf"), "GitHub CLI");
+        Directory.CreateDirectory(dir);
+        string gh = Path.Combine(dir, "gh.exe");
+        if (!File.Exists(gh)) File.Copy(Assembly.GetExecutingAssembly().Location, gh);
+    }
+
+    // 3010: installed, a restart is still needed.
+    static int Msiexec()
+    {
+        int code = Code("FAKE_MSIEXEC_EXIT");
+        if (code == 0 || code == 3010) InstallGh();
+        return code;
+    }
+
+    // Stands in for the installer download: writes the file asked for, inside the sandbox only.
+    static int Powershell(string[] args)
+    {
+        Match m = Regex.Match(string.Join(" ", args), @"-OutFile '([^']+)'");
+        if (!m.Success) return 0;
+        if (Flag("FAKE_DOWNLOAD_FAIL")) return 1;
+        string file = Path.GetFullPath(m.Groups[1].Value);
+        string inside = Path.GetDirectoryName(BinDir) + "\\";
+        if (!file.StartsWith(inside, StringComparison.OrdinalIgnoreCase)) return 1;
+        File.WriteAllText(file, "fake msi");
         return 0;
     }
 
@@ -122,6 +155,8 @@ public static class Fake
         if (args.Length == 0) return 0;
         if (args[0] == "--version")
         {
+            // FAKE_GH_VERSION_EXIT: a gh that is there but does not run.
+            if (Code("FAKE_GH_VERSION_EXIT") != 0) return Code("FAKE_GH_VERSION_EXIT");
             Console.WriteLine("gh version 2.99.0 (fake)");
             return 0;
         }
@@ -288,10 +323,13 @@ public static class Fake
             return 1;
         }
 
+        // FAKE_WINGET_EXIT: a real winget return code for install and upgrade.
+        if (!uninstall && Code("FAKE_WINGET_EXIT") != 0) return Code("FAKE_WINGET_EXIT");
+
         string gh = Path.Combine(BinDir, "gh.exe");
-        string removed = gh + ".removed";
-        if (uninstall && File.Exists(gh)) File.Move(gh, removed);
-        if (!uninstall && !File.Exists(gh) && File.Exists(removed)) File.Move(removed, gh);
+        if (uninstall && File.Exists(gh)) File.Move(gh, gh + ".removed");
+        // FAKE_WINGET_NO_GH: the install reports success but leaves no gh behind.
+        if (args[0] == "install" && !Flag("FAKE_WINGET_NO_GH")) InstallGh();
         return 0;
     }
 

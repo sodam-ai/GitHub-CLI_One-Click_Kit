@@ -30,6 +30,7 @@ $runs = @(
     @('RUN.bat', '--menu 16', "n`r`nx0`r`n", 'ping -n 1'),
     @('RUN.bat', '--menu 3', "me/app`r`n1`r`nx0`r`n0`r`n", 'gh [me/app] pr list'),
     @('INSTALL.bat', '', "y`r`nn`r`nx", 'winget install'),
+    @('INSTALL.bat', '--gui', '', 'winget upgrade'),
     @('UNINSTALL.bat', '', "y`r`nYES`r`nx", 'winget uninstall'))
 # chcp is run without "call", so a look-alike would take the whole bat over: it gets its own round.
 foreach ($names in @(@('gh', 'git', 'winget', 'findstr', 'ping', 'net', 'powershell', 'robocopy', 'where', 'msiexec'), @('chcp'))) {

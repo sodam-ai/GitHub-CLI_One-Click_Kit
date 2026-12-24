@@ -98,6 +98,9 @@ foreach ($cp in 949, 65001) {
     Assert-Equal $r.code 0 "$cp install: exit code"
     $log = [IO.File]::ReadAllText($sb.FakeLog)
     Assert-True ($log -match '(?m)^winget install' -and $log -notmatch '(?m)^powershell') "$cp install: fake winget only"
+    $r = Invoke-At $sb $cp 'INSTALL.bat' '--gui' @{} ''
+    Test-Screen $r 'INSTALL.bat' "$cp --gui" '^:GUI_INSTALL$', '^:GUI_CHECK_TOOLS$', '^:GUI_VERIFY$', '^exit'
+    Assert-Equal $r.code 0 "$cp --gui: exit code"
 
     # UNINSTALL.bat: done, cancelled, removal failed, backup failed
     $sb = New-BatSandbox
