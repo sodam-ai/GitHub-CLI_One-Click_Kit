@@ -9,6 +9,7 @@ $KoClassic = Get-Text 0xAC80,0xC740,0x0020,0xCC3D,0x0020,0xBC29,0xC2DD
 $KoNoFiles = Get-Text 0xD30C,0xC77C,0xC774,0x0020,0xC5C6,0xC5B4
 $KoNoBrowser = Get-Text 0xCC3E,0xC9C0,0x0020,0xBABB,0xD574
 $KoTimeout = '30' + (Get-Text 0xCD08)
+$KoNoWindow = Get-Text 0xCC3D,0xC744,0x0020,0xC5F4,0xC9C0,0x0020,0xBABB,0xD574
 $KoPanel = Get-Text 0xC81C,0xC5B4,0xD310
 $bats = @(@('INSTALL.bat', 'install'), @('RUN.bat', 'home'), @('UNINSTALL.bat', 'uninstall'))
 
@@ -112,6 +113,27 @@ Assert-True ($text.Contains($psLine)) 'open.bat names PowerShell by its full pat
 $r = Invoke-Bat $sb 'RUN.bat' '' @{ DASH_DIR=$theirs; TEMP=$temp; TMP=$temp; FAKE_ACCOUNTS=$one } "0`r`n"
 Assert-True (@(Get-Reasons $r.out).Count -eq 1 -and $r.out.Contains('PowerShell') -and $r.out.Contains('[17]')) 'no PowerShell: reason, then the menu'
 Assert-True (Test-Path -LiteralPath "$theirs\keep.txt") 'a folder from the environment is left alone'
+
+# ---- the browser starts but never shows the page -----------------------------------------
+# Blocked by policy, crashed or closed at once: the browser ends, or stays open on another page.
+# The fake only notes its arguments, and then ends or waits.
+foreach ($seconds in '0', '60') {
+    $sb = New-Sandbox
+    $temp = (New-Item -ItemType Directory -Path "$($sb.Root)\tmp").FullName
+    $browser = Join-Path $sb.Bin 'browser.exe'
+    Copy-Item -LiteralPath "$($sb.Bin)\gh.exe" -Destination $browser
+    $name = "no page load (browser stays $seconds s)"
+    $r = Invoke-Bat $sb 'RUN.bat' '' @{ GHKIT_BROWSER=$browser; FAKE_BROWSER_SLEEP=$seconds; TEMP=$temp; TMP=$temp; FAKE_ACCOUNTS=$one } "0`r`n"
+    $reason = @(Get-Reasons $r.out)
+    Assert-True ($reason.Count -eq 1 -and $reason[0].Contains($KoNoWindow)) "$name`: one line says the window did not open"
+    Assert-Equal $r.code 0 "$name`: the menu ran to its end"
+    Assert-True ([IO.File]::ReadAllText($sb.FakeLog).Contains('browser --app=')) "$name`: the browser had been started"
+    Test-NothingLeft $sb $name
+    $open = @(Get-CimInstance Win32_Process -Filter "Name='browser.exe'" |
+            Where-Object { $_.CommandLine -and $_.CommandLine.Contains($sb.Root) })
+    Assert-Equal $open.Count 0 "$name`: no browser stays open"
+    Assert-Equal @(Get-ChildItem -LiteralPath $temp -Filter 'ghkit-dash-*').Count 0 "$name`: work folder removed"
+}
 
 # ---- the server never answers ------------------------------------------------------------
 $sb = New-Sandbox

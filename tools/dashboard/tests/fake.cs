@@ -42,6 +42,8 @@ public static class Fake
         if (name == "findstr") return Code("FAKE_FINDSTR_EXIT");
         if (name == "net") return Code("FAKE_NET_EXIT");
         if (name == "ping") return Code("FAKE_PING_EXIT");
+        // FAKE_BROWSER_SLEEP: a window that stays open and never asks for the page.
+        if (name == "browser" && Code("FAKE_BROWSER_SLEEP") > 0) Thread.Sleep(Code("FAKE_BROWSER_SLEEP") * 1000);
         if (name == "msiexec") return Msiexec(args);
         if (name == "powershell") return Powershell(args);
         return 0;

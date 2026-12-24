@@ -209,10 +209,32 @@ Assert-True ($s.proc.WaitForExit(30000)) 'then the server ends'
 Assert-True ((Read-Fake $sb).Contains('winget done')) 'winget ran to its end'
 Assert-True (-not (Test-Path -LiteralPath $s.dir)) 'the log folder is deleted'
 
+# ---- two windows of one kit: one run at a time between them ------------------------------
+$sb = New-Sandbox
+$a = Start-TestServer $sb 'install' @{ FAKE_ACCOUNTS=$one; FAKE_WINGET_SLEEP='3' }
+$b = Start-TestServer $sb 'uninstall' @{ FAKE_ACCOUNTS=$one; FAKE_WINGET_SLEEP='6' }
+Assert-Equal (Post $a '/api/run' @{act='install'}).code 200 'two windows: the first run starts'
+$r = Post $b '/api/run' @{act='uninstall'; confirm='YES'}
+Assert-Equal $r.code 409 'two windows: no uninstall during the other window''s install'
+Assert-Equal $r.body.err 'busy' 'two windows: busy is named'
+Assert-Equal (Get-Api $b '/api/status').body.running $false 'two windows: the refused window has no run'
+$until = (Get-Date).AddSeconds(30)
+do { Start-Sleep -Milliseconds 200; $log = (Get-Api $a '/api/log?from=0').body } while (($log.running -or $null -eq $log.rc) -and (Get-Date) -lt $until)
+Assert-True (-not (Read-Fake $sb).Contains('winget uninstall')) 'two windows: nothing was uninstalled'
+Assert-Equal (Post $b '/api/run' @{act='install'}).code 200 'two windows: free once the first run has ended'
+Start-Sleep -Milliseconds 500
+# Only the server this test started: its run goes on, and must not keep the lock.
+& "$env:SystemRoot\System32\taskkill.exe" /F /PID $b.proc.Id | Out-Null
+Assert-True ($b.proc.WaitForExit(10000)) 'two windows: the second server is gone'
+Assert-Equal (Post $a '/api/run' @{act='install'}).code 200 'two windows: a dead server holds no lock'
+Assert-True (Wait-Log $a '##STEP:install:ok') 'two windows: the later run finishes'
+Start-Sleep -Seconds 6    # the run of the killed server ends by itself
+Stop-TestServer $a
+
 # ---- the log, and an uninstall -----------------------------------------------------------
 $sb = New-Sandbox
 $s = Start-TestServer $sb 'uninstall' @{ FAKE_ACCOUNTS=$one; FAKE_LOGOUT_FAIL='1' }
-Assert-Equal (Post $s '/api/run' @{act='uninstall'; confirm='YES'; backup=$true}).code 200 'uninstall starts'
+Assert-Equal (Post $s '/api/run' @{act='uninstall'; confirm='YES'; backup=$false}).code 200 'uninstall starts'
 Assert-True (Wait-Log $s '##STEP:delete:') 'uninstall reaches its last step'
 $until = (Get-Date).AddSeconds(20)
 do { Start-Sleep -Milliseconds 200; $log = (Get-Api $s '/api/log?from=0').body } while ($log.running -and (Get-Date) -lt $until)
@@ -223,7 +245,7 @@ Assert-Equal $log.before '2.99.0' 'log: gh version before'
 Assert-True ($log.after -eq $null) 'log: no gh after the uninstall'
 $rest = (Get-Api $s "/api/log?from=$($log.off)").body
 Assert-True ($rest.text -eq '' -and $rest.off -eq $log.off) 'log: nothing new from the end'
-Assert-True (Test-Path -LiteralPath "$($sb.Kit)\gh-config-backup") 'backup:true passes "backup"'
+Assert-True (Test-Path -LiteralPath "$($sb.Kit)\gh-config-backup") 'the backup is made even when the request says backup:false'
 Assert-True ((Read-Fake $sb).Contains('winget uninstall')) 'the uninstall ran'
 Stop-TestServer $s
 
@@ -264,15 +286,29 @@ $s = Start-TestServer $sb 'home' @{}
 [IO.File]::WriteAllText("$($s.dir)\abort", 'x')
 Assert-True ($s.proc.WaitForExit(5000)) 'abort from open.bat ends the server'
 
-# The real window path, with a fake program as the browser. It ends at once, like a closed window.
+# The real window path, with a fake program as the browser. It only notes its arguments and ends,
+# as a browser does when it hands over to another process: the test loads the page in its place.
 $sb = New-Sandbox
 $browser = Join-Path $sb.Bin 'browser.exe'
 Copy-Item -LiteralPath "$($sb.Bin)\gh.exe" -Destination $browser
-$s = Start-TestServer $sb 'home' @{ GHKIT_SERVER_ONLY=$null; GHKIT_BROWSER=$browser }
+$s = Start-TestServer $sb 'home' @{ GHKIT_SERVER_ONLY=$null; GHKIT_BROWSER=$browser } -NoWait
 $until = (Get-Date).AddSeconds(5)
 while ((Read-Fake $sb) -notmatch 'browser --app=' -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 100 }
 $line = @((Read-Fake $sb) -split "`r`n" | Where-Object { $_.StartsWith('browser ') })[0]
-Assert-True ([string]$line).Contains("--app=$($s.base)/?k=$($s.token) ") 'browser: app window on the local address'
+Assert-True ([string]$line -cmatch '--app=http://127\.0\.0\.1:(\d+)/\?k=([0-9a-f]{64}) ') 'browser: app window on the local address'
+$s.port = $Matches[1]
+$s.token = $Matches[2]
+$s.base = "http://127.0.0.1:$($s.port)"
 Assert-True (([string]$line).Contains("--user-data-dir=$($s.dir)\profile ")) 'browser: its own profile in the work folder'
+Assert-True (([string]$line).Contains(' --disable-features=msImplicitSignin')) 'browser: no silent Microsoft sign-in'
+# Longer than the 15 idle seconds after which a gone window ends the server.
+Start-Sleep -Seconds 16
+Assert-True (-not $s.proc.HasExited) 'no page yet: the launcher ending does not end the server'
+Assert-True (-not (Test-Path -LiteralPath "$($s.dir)\ready")) 'no page yet: not ready'
+Assert-True (-not (Test-Path -LiteralPath "$($s.dir)\fail")) 'no page yet: not failed'
+Assert-Equal (Get-Code "$($s.base)/?k=$($s.token)") 200 'the page loads'
+$until = (Get-Date).AddSeconds(5)
+while (-not (Test-Path -LiteralPath "$($s.dir)\ready") -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 100 }
+Assert-True (Test-Path -LiteralPath "$($s.dir)\ready") 'ready once the page has loaded'
 Assert-True ($s.proc.WaitForExit(30000)) 'a window that is gone ends the server'
 Assert-True (-not (Test-Path -LiteralPath $s.dir)) 'gone window: folder deleted'

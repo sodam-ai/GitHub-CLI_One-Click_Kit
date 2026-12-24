@@ -286,7 +286,8 @@ function ConvertFrom-Ready([string]$dir) {
 }
 
 # The server of the sandbox kit, started the way open.bat starts it but without any window.
-function Start-TestServer($sb, [string]$screen, [hashtable]$envTable) {
+# -NoWait: the real window path, where "ready" comes only after the page has been loaded.
+function Start-TestServer($sb, [string]$screen, [hashtable]$envTable, [switch]$NoWait) {
     # status and diagnose ping github.com: the fake answers instead of the network.
     Copy-Item -LiteralPath (Join-Path $sb.Bin 'gh.exe') -Destination (Join-Path $sb.Bin 'ping.exe') -ErrorAction SilentlyContinue
     $dir = Join-Path $sb.Root ('ghkit-dash-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
@@ -306,6 +307,7 @@ function Start-TestServer($sb, [string]$screen, [hashtable]$envTable) {
     $proc.StandardInput.Close()
     $started = New-Object PSObject -Property @{ base = ''; port = ''; token = ''; dir = $dir; proc = $proc }
     $TestState.Servers += $started
+    if ($NoWait) { return $started }
     $until = (Get-Date).AddSeconds(30)
     while (-not (Test-Path -LiteralPath (Join-Path $dir 'ready'))) {
         if ($proc.HasExited -or (Get-Date) -gt $until -or (Test-Path -LiteralPath (Join-Path $dir 'fail'))) {

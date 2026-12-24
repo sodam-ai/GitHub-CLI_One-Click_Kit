@@ -30,6 +30,8 @@ $script:endedAt = $null
 $script:lastSeen = Get-Date
 $script:byeAt = $null
 $script:quit = $false
+$script:loaded = $false      # true once the page has been asked for
+$script:lock = $null         # held while a run of this server goes on
 
 # Moved into place whole: open.bat reads it as soon as it exists.
 function Write-Mark([string]$name, [string]$text) {
@@ -132,6 +134,20 @@ function Update-Run {
     $script:after = Get-Version
     $shared.Remove('host')    # logins may be gone now
     $script:endedAt = Get-Date
+    Unlock-Run
+}
+
+# One run at a time for this user, whichever window asks. The file is in the temp folder, beside the
+# work folders. Windows closes it if this server dies, and the bat does not inherit it.
+function Lock-Run {
+    try {
+        $script:lock = [IO.File]::Open("$(Split-Path -Parent $dir)\ghkit-run.lock", 'OpenOrCreate', 'ReadWrite', 'None')
+        $true
+    }
+    catch [IO.IOException] { $false }
+}
+function Unlock-Run {
+    if ($script:lock) { $script:lock.Dispose(); $script:lock = $null }
 }
 
 # $arguments are constants of this file.
@@ -150,7 +166,8 @@ function Start-Run([string]$act, [string]$bat, [string]$arguments) {
     $start.UseShellExecute = $false
     $start.CreateNoWindow = $true
     $start.RedirectStandardInput = $true
-    $process = [Diagnostics.Process]::Start($start)
+    try { $process = [Diagnostics.Process]::Start($start) }
+    catch { Unlock-Run; throw }
     $process.StandardInput.Close()
     $script:run = $process
     $script:endedAt = $null
@@ -275,13 +292,11 @@ function Invoke-Post($ctx, [string]$path) {
         elseif (Test-Exact $body.act 'uninstall') {
             if (-not (Test-Exact $body.confirm 'YES')) { Send-Json $ctx 400 @{ err = 'confirm' }; return }
             $bat = 'UNINSTALL.bat'
-            $arguments = '--gui YES backup'
-            # Without a backup only when that is said outright.
-            if ($body.backup -is [bool] -and -not $body.backup) { $arguments = '--gui YES nobackup' }
+            $arguments = '--gui YES backup'    # the backup always happens
         }
         else { Send-Json $ctx 400 @{ err = 'act' }; return }
         Update-Run
-        if (Test-Running) { Send-Json $ctx 409 @{ err = 'busy' }; return }
+        if ((Test-Running) -or -not (Lock-Run)) { Send-Json $ctx 409 @{ err = 'busy' }; return }
         Start-Run ([string]$body.act) $bat $arguments
         Send-Json $ctx 200 @{ ok = $true }
     }
@@ -329,6 +344,7 @@ function Invoke-Request($ctx) {
         $html = $page.Replace('__KIT_TOKEN__', $token).Replace('__KIT_NONCE__', $nonce).Replace('__KIT_SCREEN__', $screen)
         $ctx.Response.Headers.Add('Content-Security-Policy', "default-src 'none'; script-src 'nonce-$nonce'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
         Send-Reply $ctx 200 $html 'text/html'
+        if (-not $script:loaded) { Set-Ready }
         return
     }
     # Any method: a closing page can only send a beacon, which is a POST.
@@ -359,6 +375,19 @@ function Invoke-Request($ctx) {
     }
 }
 
+# open.bat stops waiting and leaves the bat here: only once there is a window to leave it to.
+function Set-Ready {
+    $script:loaded = $true
+    Write-Mark 'ready' "$port $token"
+}
+
+# The window this server opened, with its own profile.
+function Stop-Browser {
+    if (-not $browser -or $browser.HasExited) { return }
+    try { & "$env:SystemRoot\System32\taskkill.exe" /PID $browser.Id /T /F | Out-Null } catch { }
+    Start-Sleep -Milliseconds 500
+}
+
 function Test-Exit {
     # A run is always finished, whatever the window does.
     if (Test-Running) { return $false }
@@ -369,7 +398,7 @@ function Test-Exit {
     if ($script:quit) { return $true }
     if ($script:byeAt -and ($now - $script:byeAt).TotalSeconds -gt 6) { return $true }
     $idle = ($now - $script:lastSeen).TotalSeconds
-    if ($browser -and $browser.HasExited -and $idle -gt 15) { return $true }
+    if ($script:loaded -and $browser -and $browser.HasExited -and $idle -gt 15) { return $true }
     $idle -gt 300
 }
 
@@ -423,19 +452,22 @@ try {
     if ($exe) {
         $start = New-Object Diagnostics.ProcessStartInfo
         $start.FileName = $exe
-        $start.Arguments = "--app=http://127.0.0.1:$port/?k=$token --user-data-dir=`"$dir\profile`" --no-first-run --no-default-browser-check --window-size=1200,900"
+        $start.Arguments = "--app=http://127.0.0.1:$port/?k=$token --user-data-dir=`"$dir\profile`" --no-first-run --no-default-browser-check --disable-features=msImplicitSignin --window-size=1200,900"
         $start.UseShellExecute = $false
         $start.CreateNoWindow = $true
         $browser = [Diagnostics.Process]::Start($start)
     }
     $script:lastSeen = Get-Date
-    Write-Mark 'ready' "$port $token"
+    # open.bat waits 30 s: a window that shows nothing has to be given up before that.
+    $pageBy = (Get-Date).AddSeconds(20)
+    if ($serverOnly) { Set-Ready }
 
     $next = $listener.BeginGetContext($null, $null)
     while ($true) {
         Update-Run
         Remove-DoneJobs
         if (Test-Exit) { break }
+        if (-not $script:loaded -and (Get-Date) -gt $pageBy) { $reason = 'no-page'; throw 'no page load' }
         if (-not $next.AsyncWaitHandle.WaitOne(200)) { continue }
         $ctx = $null
         try {
@@ -448,6 +480,7 @@ try {
 }
 catch {
     $failed = $true
+    if (-not (Test-Running)) { Stop-Browser }
     Write-Mark 'fail' $reason
 }
 finally {
@@ -455,11 +488,7 @@ finally {
     if ($listener) { try { $listener.Close() } catch { } }
     # A run that is still going (only after an error here) keeps its log folder.
     if (-not (Test-Running)) {
-        # The window this server opened, with its own profile.
-        if ($browser -and -not $browser.HasExited) {
-            try { & "$env:SystemRoot\System32\taskkill.exe" /PID $browser.Id /T /F | Out-Null } catch { }
-            Start-Sleep -Milliseconds 500
-        }
+        Stop-Browser
         # After a failure open.bat reads the reason first and removes the folder itself.
         if (-not $failed -and (Split-Path -Leaf $dir) -like 'ghkit-dash-*') {
             foreach ($try in 1..5) {
