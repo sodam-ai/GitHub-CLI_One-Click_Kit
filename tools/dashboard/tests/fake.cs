@@ -278,6 +278,28 @@ public static class Fake
     static int Gh(string[] args)
     {
         if (args.Length == 0) return 0;
+        // FAKE_GH_SLEEP: a gh that hangs.
+        if (Code("FAKE_GH_SLEEP") > 0) Thread.Sleep(Code("FAKE_GH_SLEEP") * 1000);
+        // What the caller gave this process: the prompt setting and how much stdin held.
+        if (args[0] == "--env-probe")
+        {
+            string prompt = Environment.GetEnvironmentVariable("GH_PROMPT_DISABLED");
+            // Raw bytes to the end. A UTF-8 console makes .NET send a byte order mark first.
+            MemoryStream input = new MemoryStream();
+            Console.OpenStandardInput().CopyTo(input);
+            byte[] got = input.ToArray();
+            int mark = got.Length >= 3 && got[0] == 0xEF && got[1] == 0xBB && got[2] == 0xBF ? 3 : 0;
+            Console.WriteLine("prompt=" + prompt + " stdin=" + (got.Length - mark));
+            return 0;
+        }
+        // FAKE_GH_FLOOD: that many KB on stderr and then on stdout.
+        if (args[0] == "flood")
+        {
+            string chunk = new string('x', 1023) + "\n";
+            for (int i = 0; i < Code("FAKE_GH_FLOOD"); i++) Console.Error.Write(chunk);
+            for (int i = 0; i < Code("FAKE_GH_FLOOD"); i++) Console.Out.Write(chunk);
+            return 0;
+        }
         if (args[0] == "--version")
         {
             // FAKE_GH_VERSION_EXIT: a gh that is there but does not run.
@@ -305,7 +327,17 @@ public static class Fake
             if (args[1] == "login" && !string.IsNullOrEmpty(added)) File.WriteAllText(StateFile("loggedin"), added);
             return 0;
         }
-        if (args.Length > 1 && args[1] == "list") return JsonList(args[0]);
+        if (args.Length > 1 && args[1] == "list")
+        {
+            // FAKE_GH_FAIL: what gh says on stderr; FAKE_GH_EXIT: its exit code (default 1).
+            string failure = Environment.GetEnvironmentVariable("FAKE_GH_FAIL");
+            if (!string.IsNullOrEmpty(failure))
+            {
+                Console.Error.WriteLine(failure);
+                return Code("FAKE_GH_EXIT") == 0 ? 1 : Code("FAKE_GH_EXIT");
+            }
+            return JsonList(args[0]);
+        }
         // FAKE_FOLDER_REPO is the repository of the folder gh runs in.
         if (args[0] == "repo" && Has(args, "view") && Has(args, "nameWithOwner"))
         {
@@ -322,21 +354,23 @@ public static class Fake
     static int AuthStatus(string[] args)
     {
         bool old = Flag("FAKE_OLD_GH");
+        // FAKE_NO_JSON: a gh that knows --active but not --json.
+        bool noJson = old || Flag("FAKE_NO_JSON");
         if (Has(args, "--help"))
         {
             Console.WriteLine("FLAGS");
             if (!old) Console.WriteLine("  -a, --active            Display the active account only");
             Console.WriteLine("  -h, --hostname string   Check only a specific hostname's auth status");
-            if (!old) Console.WriteLine("      --json fields       Output JSON with the specified fields");
-            if (!old) Console.WriteLine("  -q, --jq expression     Filter JSON output using a jq expression");
+            if (!noJson) Console.WriteLine("      --json fields       Output JSON with the specified fields");
+            if (!noJson) Console.WriteLine("  -q, --jq expression     Filter JSON output using a jq expression");
             Console.WriteLine("  -t, --show-token        Display the auth token");
             return 0;
         }
-        if (old)
+        if (noJson)
         {
             foreach (string a in args)
             {
-                if (a == "--active" || a == "-a" || a == "--json" || a == "--jq")
+                if ((old && (a == "--active" || a == "-a")) || a == "--json" || a == "--jq")
                 {
                     Console.Error.WriteLine("unknown flag: " + a);
                     return 1;
