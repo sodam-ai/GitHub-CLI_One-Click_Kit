@@ -1,0 +1,179 @@
+# UNINSTALL.bat: what it backs up, what it deletes and what it reports. ASCII only.
+
+$two = 'github.com|alice|success;github.com|bob|error'
+
+function Get-Log($sb) { [IO.File]::ReadAllText($sb.FakeLog) }
+function Get-Backup($sb, $filter) { Get-ChildItem -LiteralPath "$($sb.Kit)\gh-config-backup" -Recurse -Filter $filter -ErrorAction SilentlyContinue }
+function Get-Steps($r) { @($r.out -split "`r?`n" | Where-Object { $_ -like '##STEP:*' } | ForEach-Object { $_.Substring(7).Trim() }) -join ' ' }
+function Add-File($path, $text) {
+    New-Item -ItemType Directory -Path (Split-Path $path) -Force | Out-Null
+    [IO.File]::WriteAllText($path, $text)
+}
+
+# the sandbox guard stops a bat before it runs (probe.bat only writes a marker)
+$sb = New-Sandbox
+[IO.File]::WriteAllText((Join-Path $sb.Kit 'probe.bat'), "@echo off`r`necho x>ran.txt`r`n")
+$decoy = Join-Path $sb.Root 'decoy'
+Add-File "$decoy\gh.exe" 'decoy'
+$unsafe = @(
+    @{ PATH = "$decoy;$($sb.Bin);$env:SystemRoot\System32" },
+    @{ APPDATA = $env:APPDATA },
+    @{ USERPROFILE = $env:USERPROFILE },
+    @{ ProgramW6432 = $env:ProgramW6432 },
+    @{ 'ProgramFiles(x86)' = ${env:ProgramFiles(x86)} }
+)
+foreach ($envTable in $unsafe) {
+    $blocked = $false
+    try { Invoke-Bat $sb 'probe.bat' '' $envTable '' | Out-Null } catch { $blocked = "$_" -like '*SANDBOX GUARD*' }
+    Assert-True ($blocked -and -not (Test-Path -LiteralPath "$($sb.Kit)\ran.txt")) "guard blocks unsafe $($envTable.Keys)"
+}
+
+# backup finds the real Windows location and removal is gated
+$sb = New-Sandbox
+$cfg = Join-Path $sb.AppData 'GitHub CLI'
+$r = Invoke-Bat $sb 'UNINSTALL.bat' '--gui YES backup' @{ FAKE_ACCOUNTS=$two } ''
+Assert-Equal $r.code 0 'exit ok'
+Assert-True (Get-Backup $sb 'hosts.yml') 'hosts.yml backed up'
+Assert-True (-not (Test-Path -LiteralPath $cfg)) 'config deleted'
+$log = Get-Log $sb
+Assert-True ($log -match 'auth logout -h github.com -u alice') 'logout alice'
+Assert-True ($log -match 'auth logout -h github.com -u bob') 'logout bob'
+Assert-Equal (Get-Steps $r) 'backup:ok logout:ok remove:ok delete:ok' 'step markers'
+Assert-True ($r.out.Contains($KO.UninstallDone)) 'says done'
+Assert-True (-not $r.out.Contains('. . .')) 'gui never pauses'
+Assert-True (-not $r.out.Contains('gho_fake')) 'gui prints no token line'
+
+# removal fails -> settings stay
+$sb = New-Sandbox
+$r = Invoke-Bat $sb 'UNINSTALL.bat' '--gui YES backup' @{ FAKE_WINGET_FAIL='1' } ''
+Assert-Equal $r.code 5 'gh still present'
+Assert-True (Test-Path -LiteralPath (Join-Path $sb.AppData 'GitHub CLI')) 'config kept'
+Assert-Equal (Get-Steps $r) 'backup:ok logout:skip remove:fail delete:skip' 'steps when removal fails'
+Assert-True (-not $r.out.Contains($KO.UninstallDone)) 'never says done while gh remains'
+
+# gh left in a fallback folder also counts as still installed
+$sb = New-Sandbox
+New-Item -ItemType Directory "$($sb.Root)\pf\GitHub CLI" | Out-Null
+Copy-Item -LiteralPath "$($sb.Bin)\gh.exe" -Destination "$($sb.Root)\pf\GitHub CLI"
+$r = Invoke-Bat $sb 'UNINSTALL.bat' '--gui YES backup' @{} ''
+Assert-Equal $r.code 5 'fallback gh still present'
+Assert-True (Test-Path -LiteralPath (Join-Path $sb.AppData 'GitHub CLI')) 'config kept (fallback gh)'
+
+# winget fails, scoop removes it
+$sb = New-Sandbox
+[IO.File]::WriteAllText("$($sb.Bin)\scoop.cmd", "@ren `"%~dp0gh.exe`" gh.exe.removed`r`n")
+$r = Invoke-Bat $sb 'UNINSTALL.bat' '--gui YES backup' @{ FAKE_WINGET_FAIL='1' } ''
+Assert-Equal $r.code 0 'scoop fallback removes gh'
+
+# backup fails -> nothing removed (a FILE blocks the backup folder)
+$sb = New-Sandbox
+Set-Content -LiteralPath "$($sb.Kit)\gh-config-backup" 'x'
+$r = Invoke-Bat $sb 'UNINSTALL.bat' '--gui YES backup' @{ FAKE_ACCOUNTS=$two } ''
+Assert-Equal $r.code 4 'backup failed'
+Assert-True (Test-Path -LiteralPath "$($sb.Bin)\gh.exe") 'gh not removed'
+Assert-True (Test-Path -LiteralPath (Join-Path $sb.AppData 'GitHub CLI')) 'config kept when backup fails'
+Assert-True (-not ((Get-Log $sb) -match 'auth logout')) 'no logout when backup fails'
+Assert-Equal (Get-Steps $r) 'backup:fail' 'steps when backup fails'
+
+# wrong confirm -> nothing happens
+$sb = New-Sandbox
+$r = Invoke-Bat $sb 'UNINSTALL.bat' '--gui NO backup' @{ FAKE_ACCOUNTS=$two } ''
+Assert-Equal $r.code 2 'not confirmed'
+Assert-True (Test-Path -LiteralPath "$($sb.Bin)\gh.exe") 'gh kept when not confirmed'
+Assert-True (Test-Path -LiteralPath (Join-Path $sb.AppData 'GitHub CLI')) 'config kept when not confirmed'
+Assert-True (-not ((Get-Log $sb) -match 'auth logout|winget uninstall')) 'nothing called when not confirmed'
+Assert-True (-not (Test-Path -LiteralPath "$($sb.Kit)\gh-config-backup")) 'no backup when not confirmed'
+
+# gh not installed
+$sb = New-Sandbox
+Remove-Item -LiteralPath "$($sb.Bin)\gh.exe"
+$r = Invoke-Bat $sb 'UNINSTALL.bat' '--gui YES backup' @{} ''
+Assert-Equal $r.code 3 'gh not installed'
+Assert-True (Test-Path -LiteralPath (Join-Path $sb.AppData 'GitHub CLI')) 'config kept when gh missing'
+
+# nobackup, lowercase yes
+$sb = New-Sandbox
+$r = Invoke-Bat $sb 'UNINSTALL.bat' '--gui yes nobackup' @{} ''
+Assert-Equal $r.code 0 'lowercase yes accepted'
+Assert-True (-not (Test-Path -LiteralPath "$($sb.Kit)\gh-config-backup")) 'nobackup makes no backup'
+Assert-Equal (Get-Steps $r) 'backup:skip logout:skip remove:ok delete:ok' 'steps without backup'
+
+# exactly the five fixed folders go, their neighbours stay
+$sb = New-Sandbox
+$five = @(
+    "$($sb.AppData)\GitHub CLI", "$($sb.Home)\.config\gh", "$($sb.LocalAppData)\GitHub CLI",
+    "$($sb.Home)\.local\share\gh", "$($sb.Home)\.local\state\gh"
+)
+$keep = @(
+    "$($sb.AppData)\other\a.txt", "$($sb.Home)\.config\other\a.txt", "$($sb.LocalAppData)\other\a.txt",
+    "$($sb.Home)\.local\share\other\a.txt", "$($sb.Home)\.local\state\other\a.txt"
+)
+foreach ($d in $five) { Add-File "$d\f.txt" 'gh' }
+foreach ($f in $keep) { Add-File $f 'mine' }
+$r = Invoke-Bat $sb 'UNINSTALL.bat' '--gui YES backup' @{} ''
+Assert-Equal @($five | Where-Object { Test-Path -LiteralPath $_ }).Count 0 'five folders deleted'
+Assert-Equal @($keep | Where-Object { Test-Path -LiteralPath $_ }).Count 5 'neighbours untouched'
+
+# custom GH_CONFIG_DIR (trailing backslash) and XDG_CONFIG_HOME are backed up, never deleted
+$sb = New-Sandbox
+$custom = Join-Path $sb.Root 'mycfg'
+$xdg = Join-Path $sb.Root 'xdg'
+Add-File "$custom\keep.txt" 'mine'
+Add-File "$xdg\gh\xdg.txt" 'mine'
+$r = Invoke-Bat $sb 'UNINSTALL.bat' '--gui YES backup' @{ GH_CONFIG_DIR="$custom\"; XDG_CONFIG_HOME=$xdg } ''
+Assert-Equal $r.code 0 'custom dirs: exit ok'
+Assert-True (Test-Path -LiteralPath "$custom\keep.txt") 'custom dir untouched'
+Assert-True (Test-Path -LiteralPath "$xdg\gh\xdg.txt") 'xdg dir untouched'
+Assert-True (Get-Backup $sb 'keep.txt') 'custom dir backed up'
+Assert-True (Get-Backup $sb 'xdg.txt') 'xdg dir backed up'
+Assert-True ($r.out.Contains($custom)) 'custom dir location reported'
+
+# one account cannot log out -> say so, keep going
+$sb = New-Sandbox
+$r = Invoke-Bat $sb 'UNINSTALL.bat' '--gui YES backup' @{ FAKE_ACCOUNTS=$two; FAKE_LOGOUT_FAIL='1' } ''
+Assert-Equal $r.code 0 'logout failure does not stop removal'
+Assert-Equal (Get-Steps $r) 'backup:ok logout:fail remove:ok delete:ok' 'logout failure reported'
+
+# old gh without --json: one plain logout, judged by auth status
+$sb = New-Sandbox
+$r = Invoke-Bat $sb 'UNINSTALL.bat' '--gui YES backup' @{ FAKE_ACCOUNTS='github.com|alice|success'; FAKE_OLD_GH='1' } ''
+Assert-Equal (Get-Steps $r) 'backup:ok logout:ok remove:ok delete:ok' 'old gh logs out'
+Assert-True ((Get-Log $sb) -match '(?m)^gh auth logout\s*$') 'old gh plain logout'
+
+$sb = New-Sandbox
+$r = Invoke-Bat $sb 'UNINSTALL.bat' '--gui YES backup' @{ FAKE_ACCOUNTS='github.com|alice|success'; FAKE_OLD_GH='1'; FAKE_LOGOUT_FAIL='1' } ''
+Assert-Equal (Get-Steps $r) 'backup:ok logout:fail remove:ok delete:ok' 'old gh still logged in is a failure'
+
+# classic path still asks and accepts typed answers: backup y, confirm YES
+$sb = New-Sandbox
+$r = Invoke-Bat $sb 'UNINSTALL.bat' '--classic' @{} "y`r`nYES`r`n"
+Assert-True (-not (Test-Path -LiteralPath (Join-Path $sb.AppData 'GitHub CLI'))) 'classic removes'
+Assert-True (Get-Backup $sb 'hosts.yml') 'classic backup'
+Assert-True (-not $r.out.Contains('##STEP')) 'classic prints no markers'
+
+# classic without YES changes nothing
+$sb = New-Sandbox
+$r = Invoke-Bat $sb 'UNINSTALL.bat' '' @{} "n`r`nno`r`n"
+Assert-Equal $r.code 0 'classic cancel exit'
+Assert-True (Test-Path -LiteralPath (Join-Path $sb.AppData 'GitHub CLI')) 'classic cancel keeps config'
+Assert-True (Test-Path -LiteralPath "$($sb.Bin)\gh.exe") 'classic cancel keeps gh'
+
+# unset variables never turn into folders at a drive root.
+# The kit runs from a temporary subst drive, so "the drive root" is a sandbox folder.
+$sb = New-Sandbox
+$drive = [char[]](90..71) | Where-Object { -not (Test-Path "$($_):\") } | Select-Object -First 1
+$fakeRoot = Join-Path $sb.Root 'drive'
+Copy-Kit (Join-Path $fakeRoot 'kit')
+$canaries = 'GitHub CLI\c.txt', '.config\gh\c.txt', '.local\share\gh\c.txt', '.local\state\gh\c.txt'
+foreach ($c in $canaries) { Add-File (Join-Path $fakeRoot $c) 'canary' }
+& "$env:SystemRoot\System32\subst.exe" "$($drive):" $fakeRoot
+try {
+    $onDrive = $sb.PSObject.Copy()
+    $onDrive.Kit = "$($drive):\kit"
+    $r = Invoke-Bat $onDrive 'UNINSTALL.bat' '--gui YES nobackup' @{ APPDATA=$null; LOCALAPPDATA=$null; USERPROFILE=$null } "n`r`nYES`r`n"
+    Assert-Equal $r.code 0 'unset variables: exit ok'
+    Assert-Equal @($canaries | Where-Object { Test-Path -LiteralPath (Join-Path $fakeRoot $_) }).Count 4 'nothing deleted at the drive root'
+}
+finally {
+    & "$env:SystemRoot\System32\subst.exe" "$($drive):" /d
+}

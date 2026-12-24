@@ -1,0 +1,264 @@
+// Test double for gh.exe, winget.exe and git.exe (the exe file name picks the role).
+// C# 5 only: it is compiled by Windows PowerShell 5.1 Add-Type. ASCII only.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Reflection;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+
+public static class Fake
+{
+    static string BinDir;
+
+    class Account
+    {
+        public string Host;
+        public string Login;
+        public string State;
+        public bool Active;
+    }
+
+    public static int Main(string[] args)
+    {
+        string self = Assembly.GetExecutingAssembly().Location;
+        BinDir = Path.GetDirectoryName(self);
+        string name = Path.GetFileNameWithoutExtension(self).ToLowerInvariant();
+        Console.OutputEncoding = new UTF8Encoding(false);
+        Log(name + " " + string.Join(" ", args));
+
+        if (name == "gh") return Gh(args);
+        if (name == "winget") return Winget(args);
+        if (name == "git") return Git(args);
+        return 0;
+    }
+
+    static void Log(string line)
+    {
+        string path = Environment.GetEnvironmentVariable("FAKE_LOG");
+        if (!string.IsNullOrEmpty(path)) File.AppendAllText(path, line + "\r\n", new UTF8Encoding(false));
+    }
+
+    static bool Flag(string name)
+    {
+        return Environment.GetEnvironmentVariable(name) == "1";
+    }
+
+    static bool Has(string[] args, params string[] names)
+    {
+        foreach (string n in names)
+            if (Array.IndexOf(args, n) >= 0) return true;
+        return false;
+    }
+
+    static string Value(string[] args, params string[] names)
+    {
+        for (int i = 0; i < args.Length - 1; i++)
+            if (Array.IndexOf(names, args[i]) >= 0) return args[i + 1];
+        return null;
+    }
+
+    static string LoggedOutFile()
+    {
+        return Path.Combine(BinDir, "gh-loggedout.txt");
+    }
+
+    // FAKE_ACCOUNTS=host|login|state;... minus the logged-out ones; the first one left is active.
+    static List<Account> Accounts()
+    {
+        List<string> gone = new List<string>();
+        if (File.Exists(LoggedOutFile())) gone.AddRange(File.ReadAllLines(LoggedOutFile()));
+        List<Account> list = new List<Account>();
+        string spec = Environment.GetEnvironmentVariable("FAKE_ACCOUNTS") ?? "";
+        foreach (string item in spec.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            string[] f = item.Split('|');
+            if (gone.Contains(f[0] + "|" + f[1])) continue;
+            Account a = new Account();
+            a.Host = f[0];
+            a.Login = f[1];
+            a.State = f.Length > 2 ? f[2] : "success";
+            a.Active = list.Count == 0;
+            list.Add(a);
+        }
+        return list;
+    }
+
+    static int Gh(string[] args)
+    {
+        if (args.Length == 0) return 0;
+        if (args[0] == "--version")
+        {
+            Console.WriteLine("gh version 2.99.0 (fake)");
+            return 0;
+        }
+        if (args[0] == "auth" && args.Length > 1)
+        {
+            if (args[1] == "status") return AuthStatus(args);
+            if (args[1] == "logout") return AuthLogout(args);
+            return 0;
+        }
+        if (args.Length > 1 && args[1] == "list") return JsonList(args[0]);
+        return 0;
+    }
+
+    static int AuthStatus(string[] args)
+    {
+        bool old = Flag("FAKE_OLD_GH");
+        if (Has(args, "--help"))
+        {
+            Console.WriteLine("FLAGS");
+            if (!old) Console.WriteLine("  -a, --active            Display the active account only");
+            Console.WriteLine("  -h, --hostname string   Check only a specific hostname's auth status");
+            if (!old) Console.WriteLine("      --json fields       Output JSON with the specified fields");
+            if (!old) Console.WriteLine("  -q, --jq expression     Filter JSON output using a jq expression");
+            Console.WriteLine("  -t, --show-token        Display the auth token");
+            return 0;
+        }
+        if (old)
+        {
+            foreach (string a in args)
+            {
+                if (a == "--active" || a == "-a" || a == "--json" || a == "--jq")
+                {
+                    Console.Error.WriteLine("unknown flag: " + a);
+                    return 1;
+                }
+            }
+        }
+
+        List<Account> accounts = Accounts();
+        if (Has(args, "--json"))
+        {
+            // Prints exactly the fields named inside [...] of the --jq expression, tab-separated.
+            string jq = Value(args, "--jq", "-q") ?? "";
+            Match m = Regex.Match(jq, @"\[(\.[a-z]+(?:\s*,\s*\.[a-z]+)*)\]");
+            if (!m.Success)
+            {
+                Console.Error.WriteLine("fake gh: unsupported --jq " + jq);
+                return 1;
+            }
+            foreach (Account a in accounts)
+            {
+                List<string> values = new List<string>();
+                foreach (string field in m.Groups[1].Value.Split(','))
+                {
+                    string key = field.Trim().TrimStart('.');
+                    if (key == "host") values.Add(a.Host);
+                    else if (key == "login") values.Add(a.Login);
+                    else if (key == "state") values.Add(a.State);
+                    else if (key == "active") values.Add(a.Active ? "true" : "false");
+                    else values.Add("");
+                }
+                Console.WriteLine(string.Join("\t", values.ToArray()));
+            }
+            return 0;
+        }
+
+        if (accounts.Count == 0)
+        {
+            Console.Error.WriteLine("You are not logged into any GitHub hosts. To log in, run: gh auth login");
+            return 1;
+        }
+        bool activeOnly = Has(args, "--active", "-a");
+        int code = 0;
+        foreach (Account a in accounts)
+        {
+            if (activeOnly && !a.Active) continue;
+            Console.WriteLine(a.Host);
+            if (a.State == "success")
+                Console.WriteLine("  Logged in to " + a.Host + " account " + a.Login + " (keyring)");
+            else
+            {
+                Console.WriteLine("  Failed to log in to " + a.Host + " account " + a.Login + " (keyring)");
+                code = 1;
+            }
+            Console.WriteLine("  - Active account: " + (a.Active ? "true" : "false"));
+            Console.WriteLine("  - Token: gho_fake");
+        }
+        return code;
+    }
+
+    static int AuthLogout(string[] args)
+    {
+        if (Flag("FAKE_LOGOUT_FAIL"))
+        {
+            Console.Error.WriteLine("fake gh: logout failed");
+            return 1;
+        }
+        string host = Value(args, "-h", "--hostname");
+        string user = Value(args, "-u", "--user");
+        List<Account> matches = new List<Account>();
+        foreach (Account a in Accounts())
+            if ((host == null || a.Host == host) && (user == null || a.Login == user)) matches.Add(a);
+        if (matches.Count == 0)
+        {
+            Console.Error.WriteLine("not logged in to any hosts");
+            return 1;
+        }
+        if (matches.Count > 1)
+        {
+            Console.Error.WriteLine("unable to determine which account to log out of");
+            return 1;
+        }
+        File.AppendAllText(LoggedOutFile(), matches[0].Host + "|" + matches[0].Login + "\r\n");
+        return 0;
+    }
+
+    // FAKE_JSON_DIR: "gh pr list ..." prints pr.json as it is (raw bytes).
+    static int JsonList(string what)
+    {
+        string dir = Environment.GetEnvironmentVariable("FAKE_JSON_DIR");
+        if (string.IsNullOrEmpty(dir)) return 0;
+        string file = Path.Combine(dir, what + ".json");
+        if (!File.Exists(file)) return 0;
+        byte[] bytes = File.ReadAllBytes(file);
+        using (Stream stdout = Console.OpenStandardOutput()) stdout.Write(bytes, 0, bytes.Length);
+        return 0;
+    }
+
+    static int Winget(string[] args)
+    {
+        if (args.Length == 0) return 0;
+        if (args[0] == "--version")
+        {
+            Console.WriteLine("v1.9.0");
+            return 0;
+        }
+        bool uninstall = args[0] == "uninstall";
+        if (!uninstall && args[0] != "install" && args[0] != "upgrade") return 0;
+
+        int seconds;
+        if (int.TryParse(Environment.GetEnvironmentVariable("FAKE_WINGET_SLEEP"), out seconds))
+            Thread.Sleep(seconds * 1000);
+        Log("winget done");
+        if (Flag("FAKE_WINGET_FAIL"))
+        {
+            Console.WriteLine("fake winget: failed");
+            return 1;
+        }
+
+        string gh = Path.Combine(BinDir, "gh.exe");
+        string removed = gh + ".removed";
+        if (uninstall && File.Exists(gh)) File.Move(gh, removed);
+        if (!uninstall && !File.Exists(gh) && File.Exists(removed)) File.Move(removed, gh);
+        return 0;
+    }
+
+    static int Git(string[] args)
+    {
+        if (args.Length > 0 && args[0] == "--version")
+        {
+            Console.WriteLine("git version 2.50.0 (fake)");
+            return 0;
+        }
+        string dir = Value(args, "-C") ?? Directory.GetCurrentDirectory();
+        if (Has(args, "rev-parse"))
+        {
+            string dot = Path.Combine(dir, ".git");
+            return Directory.Exists(dot) || File.Exists(dot) ? 0 : 128;
+        }
+        return 0;
+    }
+}
