@@ -376,7 +376,7 @@ foreach ($s in 'home','repo','install','diagnose','uninstall') { Assert-True ($h
 (14번은 설치·업데이트 화면, 16번은 문제 해결 화면.)
 
 - [ ] **Step 2: 실패 확인** → FAIL.
-- [ ] **Step 3: 시안과 설계 6장대로 작성.** 시안의 CSS·배치를 그대로 쓰고 노란 시안 표시줄은 뺀다. 버튼 `data-menu`, 화면 `data-screen`. "처음 시작하기"는 `ghVersion` 이 없으면 설치 화면, 있으면 메뉴 17. "글자 크게" 켜고 끄기, "도움말" 패널, 5초마다 `/api/ping`, 닫을 때 `/api/bye`. 제거 화면은 `uninstall-info` 의 폴더를 모두 나열, 백업 기본 켜짐, `YES`(대소문자 무관) 입력 전 버튼 비활성, 결과는 `##STEP` 별 성공/실패 — `rc` 0 일 때만 "제거 완료". Actions 탭 아래에 "다시 실행·취소"(메뉴 7). 토큰 백업 안내 문구는 설계 6.5 그대로.
+- [ ] **Step 3: 시안과 설계 6장대로 작성.** 시안의 CSS·배치를 그대로 쓰고 노란 시안 표시줄은 뺀다. 버튼 `data-menu`, 화면 `data-screen`. "처음 시작하기"는 `ghVersion` 이 없으면 설치 화면, 있으면 메뉴 17. "글자 크게" 켜고 끄기, "도움말" 패널, 5초마다 `/api/ping`, 닫을 때 `/api/bye`. 제거 화면은 `uninstall-info` 의 폴더를 모두 나열, 입력칸·백업 선택 없이 "제거" 버튼 하나(누르면 `confirm="YES"`, `backup=true` 를 보냄. 설계 12장), 결과는 `##STEP` 별 성공/실패 — `rc` 0 일 때만 "제거 완료". Actions 탭 아래에 "다시 실행·취소"(메뉴 7). 토큰 백업 안내 문구는 설계 6.5 그대로.
 - [ ] **Step 4: 통과 확인** → PASS. 이어서 `GHKIT_SERVER_ONLY=1` 서버를 띄우고 Edge headless 로 화면 5개를 1200x900, 800x900 으로 캡처해 잘림·빈 값이 없는지 눈으로 확인.
 - [ ] **Step 5: 커밋(허용 시)** — `feat(dashboard): add the screens`
 
@@ -392,3 +392,42 @@ foreach ($s in 'home','repo','install','diagnose','uninstall') { Assert-True ($h
 - [ ] **Step 3:** `run-tests.ps1` 전체 PASS, `git ls-files --eol *.bat` 이 `crlf`, BOM 없음, `git diff origin/main` 에 계정 이름·PC 경로 없음.
 - [ ] **Step 4:** 실제 PC 에서 **읽기 전용** 확인: bat 3개 더블클릭 → 해당 화면, 로그인 표시, 저장소 목록·PR·릴리스, 문제 해결, 로그인 관리 검은 창 열기. 제거 버튼은 누르지 않는다. 설치·업데이트 버튼은 사용자에게 물은 뒤에만.
 - [ ] **Step 5:** 사용자 확인용 안내(위에서 아래로 따라 하는 형식)를 만들고 커밋(허용 시) — `docs: describe the dashboard window`
+
+### Task 9: 절차 줄이기 (INSTALL.bat, UNINSTALL.bat, RUN.bat) — 실행 순서는 Task 4 다음
+
+**Files:** Modify: `INSTALL.bat`, `UNINSTALL.bat`, `RUN.bat` · Test: `tools/dashboard/tests/test_fewer_steps.ps1` (Create), 기존 시험의 입력 순서 갱신
+
+**Interfaces:**
+- Consumes: Task 1 sandbox, Task 4 의 `INSTALL.bat --gui`.
+- Produces: 설계 12장의 동작. `--gui` 인자·종료 코드·`##STEP` 는 바꾸지 않는다.
+
+- [ ] **Step 1: 실패하는 시험** — 최소 다음을 확인한다.
+  - `UNINSTALL.bat --classic` 에 `Y` 만 넣으면 백업이 생기고 제거된다. `N` 또는 빈 입력이면 아무것도 지워지지 않는다.
+  - `INSTALL.bat --classic`(gh 없음, 가짜 winget) 은 입력 없이 설치 호출까지 간다. 이미 설치된 상태에서 입력 없이 두면 upgrade 를 부르지 않는다.
+  - `RUN.bat --classic`: 메뉴에서 조회 하나를 실행한 뒤 Enter 만 누르면 가짜 gh 호출 횟수가 늘지 않는다.
+  - 저장소 삭제 메뉴: Enter 만 누르면 직전 값으로 삭제하지 않는다. `y` 로는 지워지지 않고 `YES` 로만 지워진다.
+  - 릴리스 삭제: `Y` 한 번이면 가짜 gh 에 `release delete` 가 남고 `N` 이면 남지 않는다.
+  - `RUN.bat` 에서 메뉴로 돌아오는 흐름에 `pause`·`cls` 가 남아 있지 않다(남긴 `pause` 는 모두 바로 뒤가 종료).
+- [ ] **Step 2: 실패 확인** — `run-tests.ps1 -Only fewer_steps` → FAIL.
+- [ ] **Step 3: 설계 12장대로 수정.** 한 키 입력은 `choice`, 결과는 `!errorlevel!` 값이 정확히 1일 때만 진행.
+- [ ] **Step 4: 전체 시험 통과** → `run-tests.ps1` PASS. 바꾼 입력 때문에 고친 기존 시험은 보고서에 적는다.
+- [ ] **Step 5: 커밋** — `feat: keep only the essential prompts`
+
+
+### Task 10: 검은 창 메뉴 글자 깨짐 (bat 3개) — 실행 순서는 Task 2 다음
+
+**Files:** Modify: `RUN.bat` (필요하면 `INSTALL.bat`, `UNINSTALL.bat`) · Test: `tools/dashboard/tests/test_bat_lines.ps1` (Create)
+
+**증상 (Task 2 에서 발견, 수정 전 파일에서도 재현):** Windows 11 (build 26300) cmd 가 UTF-8 줄 위치를 놓쳐
+메인 메뉴 [3]·[12] 가 안 보이고, 줄 끝 조각을 명령으로 실행한다(`'??' is not recognized ...`).
+17개 하위 메뉴에서도 같은 오류가 난다. 근거: `.superpowers/sdd/2026-12-25-dashboard/task-2-report.md`.
+
+**Interfaces:**
+- Produces: 메뉴 문구·번호·동작은 그대로. 어떤 메뉴를 열어도 cmd 오류가 없고 모든 항목 줄이 화면에 나온다.
+  이후 Task 가 bat 에 줄을 더해도 깨지면 시험이 잡는다.
+
+- [ ] **Step 1: 실패하는 시험** — 저장소의 bat 을 그대로 sandbox 에서 실행해 (a) 메인 메뉴와 `--menu 1..17` 의 stderr 가 비어 있고 (b) 각 화면의 `echo` 항목 줄이 원본 글 그대로 출력에 있는지 확인한다. bat 3개 모두의 화면에 적용한다.
+- [ ] **Step 2: 실패 확인.**
+- [ ] **Step 3: 원인을 확인한 뒤 고친다.** 증상 줄의 글자를 조금 바꿔 우회하지 않는다. 문구를 옮기거나 더해도 다시 깨지지 않는 방법이어야 한다. 파일 형식(UTF-8 BOM 없음, CRLF)은 유지하고, 형식을 바꿔야만 고칠 수 있으면 멈추고 보고한다.
+- [ ] **Step 4: 전체 시험 통과.**
+- [ ] **Step 5: 커밋** — `fix: keep menu lines intact under UTF-8 cmd`
