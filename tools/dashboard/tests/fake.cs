@@ -74,13 +74,21 @@ public static class Fake
         return Path.Combine(BinDir, "gh-loggedout.txt");
     }
 
-    // FAKE_ACCOUNTS=host|login|state;... minus the logged-out ones; the first one left is active.
+    // What "auth login", "auth switch" and "auth refresh" leave behind for later calls.
+    static string StateFile(string name)
+    {
+        return Path.Combine(BinDir, "gh-" + name + ".txt");
+    }
+
+    // FAKE_ACCOUNTS=host|login|state;... plus logged-in minus logged-out ones; the first one left
+    // is active (the second after a switch). A refresh makes the active one valid again.
     static List<Account> Accounts()
     {
         List<string> gone = new List<string>();
         if (File.Exists(LoggedOutFile())) gone.AddRange(File.ReadAllLines(LoggedOutFile()));
         List<Account> list = new List<Account>();
         string spec = Environment.GetEnvironmentVariable("FAKE_ACCOUNTS") ?? "";
+        if (File.Exists(StateFile("loggedin"))) spec += ";" + File.ReadAllText(StateFile("loggedin"));
         foreach (string item in spec.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
         {
             string[] f = item.Split('|');
@@ -89,8 +97,18 @@ public static class Fake
             a.Host = f[0];
             a.Login = f[1];
             a.State = f.Length > 2 ? f[2] : "success";
-            a.Active = list.Count == 0;
             list.Add(a);
+        }
+        if (File.Exists(StateFile("switched")) && list.Count > 1)
+        {
+            Account first = list[0];
+            list.RemoveAt(0);
+            list.Add(first);
+        }
+        if (list.Count > 0)
+        {
+            list[0].Active = true;
+            if (File.Exists(StateFile("refreshed"))) list[0].State = "success";
         }
         return list;
     }
@@ -107,6 +125,11 @@ public static class Fake
         {
             if (args[1] == "status") return AuthStatus(args);
             if (args[1] == "logout") return AuthLogout(args);
+            if (args[1] == "switch") File.WriteAllText(StateFile("switched"), "");
+            if (args[1] == "refresh") File.WriteAllText(StateFile("refreshed"), "");
+            // FAKE_LOGIN=host|login|state is the account a login adds.
+            string added = Environment.GetEnvironmentVariable("FAKE_LOGIN");
+            if (args[1] == "login" && !string.IsNullOrEmpty(added)) File.WriteAllText(StateFile("loggedin"), added);
             return 0;
         }
         if (args.Length > 1 && args[1] == "list") return JsonList(args[0]);

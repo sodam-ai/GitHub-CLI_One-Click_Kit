@@ -68,6 +68,30 @@ Assert-True ([IO.File]::ReadAllText($sb2.FakeLog) -match 'auth logout') 'logout 
 Assert-True ($afterLogout.Contains($KO.LoggedIn)) 'still logged in after one of two logs out'
 Assert-True (-not $afterLogout.Contains($KO.LoggedOut)) 'not shown as logged out'
 
+# every auth action that can change the active account refreshes the header
+# Returns the last auth menu and the main menu after it.
+function Invoke-AuthAction([hashtable]$envTable, [string]$stdinText) {
+    $box = New-Sandbox
+    $res = Invoke-Run $box '--menu 1' $envTable $stdinText
+    ($res.out -split '\[Auth\]')[-1]
+}
+$oneAccount = 'github.com|alice|success'
+
+$after = Invoke-AuthAction @{ FAKE_ACCOUNTS=$oneAccount } "5`r`nx0`r`n0`r`n"
+Assert-True ($after.Contains($KO.LoggedOut) -and -not $after.Contains($KO.LoggedIn)) 'logging the only account out shows logged out'
+
+$after = Invoke-AuthAction @{ FAKE_LOGIN='ghe.example.com|carol|success' } "3`r`nghe.example.com`r`nx0`r`n0`r`n"
+Assert-True ($after.Contains($KO.LoggedIn) -and -not $after.Contains($KO.LoggedOut)) 'enterprise login refreshes the header'
+
+$after = Invoke-AuthAction @{ FAKE_ACCOUNTS=$activeBad } "7`r`nx0`r`n0`r`n"
+Assert-True ($after.Contains($KO.LoggedIn) -and -not $after.Contains($KO.LoggedOut)) 'token refresh refreshes the header'
+
+$after = Invoke-AuthAction @{ FAKE_ACCOUNTS=$stale } "8`r`nx0`r`n0`r`n"
+Assert-True ($after.Contains($KO.LoggedOut) -and -not $after.Contains($KO.LoggedIn)) 'switching to an expired account shows logged out'
+
+$after = Invoke-AuthAction @{ FAKE_ACCOUNTS=$activeBad } "8`r`nx0`r`n0`r`n"
+Assert-True ($after.Contains($KO.LoggedIn) -and $after.Contains($KO.StaleWarn)) 'switching away from an expired account logs in and warns'
+
 # --menu N lands on menu N without showing the main menu first, and behaves like typing N
 $labels = 'AUTH_MENU','REPO_MENU','PR_MENU','ISSUE_MENU','GIST_MENU','RELEASE_MENU','WORKFLOW_MENU',
     'SSH_MENU','EXT_MENU','CONFIG_MENU','SEARCH_MENU','CODESPACE_MENU','API_MENU','VERSION_MENU',

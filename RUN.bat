@@ -167,6 +167,7 @@ if "!CH!"=="3" (
     set "GHE="
     set /p "GHE=  Enterprise 호스트 이름 입력: "
     if not "!GHE!"=="" call gh auth login --hostname "!GHE!"
+    call :CHECK_AUTH
     echo.
     pause
     goto :AUTH_MENU
@@ -196,6 +197,7 @@ if "!CH!"=="6" (
 if "!CH!"=="7" (
     echo.
     call gh auth refresh
+    call :CHECK_AUTH
     echo.
     pause
     goto :AUTH_MENU
@@ -203,6 +205,7 @@ if "!CH!"=="7" (
 if "!CH!"=="8" (
     echo.
     call gh auth switch
+    call :CHECK_AUTH
     echo.
     pause
     goto :AUTH_MENU
