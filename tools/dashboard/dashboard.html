@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>GitHub CLI 원클릭 키트</title>
+<style>body { font-family: "Malgun Gothic", sans-serif; margin: 40px; line-height: 1.7; }</style>
+</head>
+<body data-screen="__KIT_SCREEN__">
+<h1>GitHub CLI 원클릭 키트</h1>
+<p>대시보드 화면을 준비 중입니다. 이 창은 닫아도 됩니다.</p>
+<script nonce="__KIT_NONCE__">
+(function () {
+    var token = '__KIT_TOKEN__';
+    function ping() { fetch('/api/ping', { headers: { 'X-Kit-Token': token } }).catch(function () {}); }
+    ping();
+    setInterval(ping, 5000);
+    window.addEventListener('pagehide', function () { navigator.sendBeacon('/api/bye?k=' + token); });
+})();
+</script>
+</body>
+</html>

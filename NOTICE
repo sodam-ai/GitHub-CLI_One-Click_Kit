@@ -32,6 +32,11 @@ When this kit installs GitHub CLI, the software is fetched directly from officia
 sources (winget, Scoop, or the official GitHub Releases page). Your use of
 GitHub CLI is governed by GitHub's own license and terms, not by this kit.
 
+The dashboard server (tools/dashboard/dash_server.ps1) follows the token, Host,
+CSP and lifetime handling of the dashboard server of
+https://github.com/sodam-ai/Dev_One-Click_Setting_Kit (Apache License 2.0,
+Copyright 2026 SoDam AI Studio).
+
 --------------------------------------------------------------------------------
 No warranty
 --------------------------------------------------------------------------------

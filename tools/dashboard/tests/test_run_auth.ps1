@@ -9,11 +9,11 @@ $alreadyIn = Get-Text 0xC774,0xBBF8,0x0020,0xB85C,0xADF8,0xC778
 
 # Like Invoke-Bat, but keeps stderr apart: any cmd error message lands there, in any language.
 function Invoke-Run($sb, [string]$argString, [hashtable]$envTable, [string]$stdinText) {
-    $errFile = Join-Path $sb.Root 'err.txt'
+    $errFile = New-ErrorFile $sb
     Use-Sandbox $sb $envTable {
         $bat = Join-Path $sb.Kit 'RUN.bat'
         $res = Start-SandboxCmd $sb "(call `"$bat`" $argString 2>`"$errFile`")" $stdinText
-        $res | Add-Member NoteProperty err ([IO.File]::ReadAllText($errFile)) -PassThru
+        $res | Add-Member NoteProperty err (Read-Shared $errFile) -PassThru
     }
 }
 

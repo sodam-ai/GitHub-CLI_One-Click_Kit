@@ -10,11 +10,11 @@ $utf8 = New-Object Text.UTF8Encoding($false)
 
 # Like Invoke-Bat, but in a cmd started on code page $cp and with stderr kept apart.
 function Invoke-At($sb, [int]$cp, [string]$batName, [string]$argString, [hashtable]$envTable, [string]$stdinText) {
-    $errFile = Join-Path $sb.Root 'err.txt'
+    $errFile = New-ErrorFile $sb
     Use-Sandbox $sb $envTable {
         $bat = Join-Path $sb.Kit $batName
         $res = Start-SandboxCmd $sb "(cmd /d /c call `"$bat`" $argString 2>`"$errFile`")" $stdinText "chcp $cp >nul <nul & "
-        $res | Add-Member NoteProperty err ([IO.File]::ReadAllText($errFile)) -PassThru
+        $res | Add-Member NoteProperty err (Read-Shared $errFile) -PassThru
     }
 }
 

@@ -21,6 +21,10 @@ set "IN_KIT="
 cd /d "%~dp0" && set "IN_KIT=1"
 set "SCRIPT_DIR=%~dp0"
 set "SCRIPT_DIR=%SCRIPT_DIR:~0,-1%"
+REM 인자 없이 열면 대시보드 창을 띄웁니다. 못 띄우면 이 창에서 그대로 이어 갑니다.
+REM 지연 확장을 켜기 전이라 폴더 이름의 ! 가 남아 있습니다.
+if "%~1"=="" if exist "%~dp0tools\dashboard\open.bat" ( call "%~dp0tools\dashboard\open.bat" install && exit /b 0 )
+if "%~1"=="" if not exist "%~dp0tools\dashboard\open.bat" echo   [안내] 대시보드 파일이 없어 검은 창 방식으로 엽니다.
 setlocal EnableDelayedExpansion
 title GitHub CLI - 설치 도구
 

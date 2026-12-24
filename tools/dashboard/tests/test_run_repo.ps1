@@ -7,11 +7,11 @@ $end = "0`r`n0`r`n0`r`n"
 
 # Like Invoke-Bat, but keeps stderr apart: any cmd error message lands there.
 function Invoke-Repo($sb, [string]$argString, [hashtable]$envTable, [string]$stdinText) {
-    $errFile = Join-Path $sb.Root 'err.txt'
+    $errFile = New-ErrorFile $sb
     Use-Sandbox $sb $envTable {
         $bat = Join-Path $sb.Kit 'RUN.bat'
         $res = Start-SandboxCmd $sb "(call `"$bat`" $argString 2>`"$errFile`")" ($stdinText + $end)
-        $res | Add-Member NoteProperty err ([IO.File]::ReadAllText($errFile)) -PassThru
+        $res | Add-Member NoteProperty err (Read-Shared $errFile) -PassThru
     }
 }
 

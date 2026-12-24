@@ -4,7 +4,7 @@
 $KitRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
 $FakeSource = Join-Path $PSScriptRoot 'fake.cs'
 # Long name on purpose: PowerShell scoping would let a test's own $t hide a short one.
-$TestState = @{ Pass = 0; Fail = 0; Roots = @(); FakeExe = $null }
+$TestState = @{ Pass = 0; Fail = 0; Roots = @(); FakeExe = $null; Servers = @() }
 
 function Get-Text([int[]]$codes) { -join ($codes | ForEach-Object { [char]$_ }) }
 
@@ -25,7 +25,8 @@ $CleanVars = 'GH_CONFIG_DIR','XDG_CONFIG_HOME','GH_TOKEN','GITHUB_TOKEN','GH_ENT
     'FAKE_POWERSHELL_EXIT','FAKE_MSI_FILE','FAKE_MSI_LINK','MSIPATH','MSIRAN','FAKE_PING_EXIT',
     'FAKE_GH_SLEEP','FAKE_GH_FLOOD','FAKE_GH_FAIL','FAKE_GH_EXIT','FAKE_NO_JSON','GH_PROMPT_DISABLED',
     # A real PC does not set this; a tool shell may, and would then hide that a bat does not.
-    'NoDefaultCurrentDirectoryInExePath'
+    'NoDefaultCurrentDirectoryInExePath',
+    'GHKIT_SERVER_ONLY','DASH_DIR','KIT_ROOT','DASH_SCREEN'
 
 function Assert-True($cond, [string]$name) {
     if ($cond) { $TestState.Pass++; Write-Host "  PASS $name" }
@@ -163,11 +164,19 @@ function Start-SandboxCmd($sb, [string]$command, [string]$stdinText, [string]$pr
         throw "timeout after 60s: $command"
     }
 
-    $stream = New-Object IO.FileStream($out, 'Open', 'Read', 'ReadWrite')
-    $reader = New-Object IO.StreamReader($stream, [Text.Encoding]::UTF8)
-    try { $text = $reader.ReadToEnd() } finally { $reader.Dispose() }
-    New-Object PSObject -Property @{ code = $p.ExitCode; out = $text }
+    New-Object PSObject -Property @{ code = $p.ExitCode; out = (Read-Shared $out) }
 }
+
+# A bat run without arguments starts the dashboard server, which inherits the redirected files and
+# can outlive the bat for a moment (ReadAllText would then fail).
+function Read-Shared([string]$path) {
+    $stream = New-Object IO.FileStream($path, 'Open', 'Read', 'ReadWrite')
+    $reader = New-Object IO.StreamReader($stream, [Text.Encoding]::UTF8)
+    try { $reader.ReadToEnd() } finally { $reader.Dispose() }
+}
+
+# A new name for each run: the file of the run before can still be held open.
+function New-ErrorFile($sb) { Join-Path $sb.Root ('err-' + [Guid]::NewGuid().ToString('N').Substring(0, 8) + '.txt') }
 
 # Must be called inside Use-Sandbox. Throws unless the environment cannot reach the real PC.
 function Assert-SandboxGuard($sb) {
@@ -213,6 +222,8 @@ function Invoke-Bat($sb, [string]$batName, [string]$argString, [hashtable]$envTa
 }
 
 function Remove-Sandboxes {
+    foreach ($server in $TestState.Servers) { Stop-TestServer $server }
+    $TestState.Servers = @()
     $prefix = Join-Path ([IO.Path]::GetTempPath()) 'ghkit-'
     foreach ($root in $TestState.Roots) {
         if ($root.StartsWith($prefix) -and (Test-Path -LiteralPath $root)) {
@@ -221,4 +232,106 @@ function Remove-Sandboxes {
     }
     $TestState.Roots = @()
     $TestState.FakeExe = $null
+}
+
+# --- the dashboard server ---------------------------------------------------------------
+
+# Status, text and headers of one local request. A 4xx or 5xx answer is a result, not an error.
+function Invoke-Http([string]$method, [string]$url, [string]$body, [hashtable]$headers) {
+    [Net.ServicePointManager]::Expect100Continue = $false
+    $request = [Net.HttpWebRequest]::Create($url)
+    $request.Method = $method
+    $request.Proxy = $null
+    $request.KeepAlive = $false
+    $request.Timeout = 30000
+    if ($headers) {
+        foreach ($k in $headers.Keys) {
+            if ($k -eq 'Host') { $request.Host = $headers[$k] } else { $request.Headers.Add($k, $headers[$k]) }
+        }
+    }
+    if ($method -eq 'POST') {
+        $bytes = [Text.Encoding]::UTF8.GetBytes($body)
+        $request.ContentLength = $bytes.Length
+        $stream = $request.GetRequestStream()
+        $stream.Write($bytes, 0, $bytes.Length)
+        $stream.Close()
+    }
+    try { $response = $request.GetResponse() }
+    catch {
+        $problem = $_.Exception
+        while ($problem -and -not ($problem -is [Net.WebException])) { $problem = $problem.InnerException }
+        if (-not $problem -or -not $problem.Response) { throw }
+        $response = $problem.Response
+    }
+    $reader = New-Object IO.StreamReader($response.GetResponseStream(), [Text.Encoding]::UTF8)
+    $text = $reader.ReadToEnd()
+    $reader.Close()
+    $result = New-Object PSObject -Property @{ code = [int]$response.StatusCode; text = $text; headers = $response.Headers; body = $null }
+    $response.Close()
+    if ($text.StartsWith('{')) { $result.body = ConvertFrom-Json -InputObject $text }
+    $result
+}
+
+function Get-Code([string]$url, [hashtable]$headers) { (Invoke-Http 'GET' $url '' $headers).code }
+function Get-Api($s, [string]$path) { Invoke-Http 'GET' "$($s.base)$path" '' @{ 'X-Kit-Token' = $s.token } }
+function Post($s, [string]$path, $body) {
+    if ($body -isnot [string]) { $body = ConvertTo-Json -InputObject $body -Compress }
+    Invoke-Http 'POST' "$($s.base)$path" $body @{ 'X-Kit-Token' = $s.token }
+}
+
+# "<port> <token>" of a ready file.
+function ConvertFrom-Ready([string]$dir) {
+    $port, $token = [IO.File]::ReadAllText((Join-Path $dir 'ready')).Trim() -split ' '
+    New-Object PSObject -Property @{ base = "http://127.0.0.1:$port"; port = $port; token = $token; dir = $dir; proc = $null }
+}
+
+# The server of the sandbox kit, started the way open.bat starts it but without any window.
+function Start-TestServer($sb, [string]$screen, [hashtable]$envTable) {
+    # status and diagnose ping github.com: the fake answers instead of the network.
+    Copy-Item -LiteralPath (Join-Path $sb.Bin 'gh.exe') -Destination (Join-Path $sb.Bin 'ping.exe') -ErrorAction SilentlyContinue
+    $dir = Join-Path $sb.Root ('ghkit-dash-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+    New-Item -ItemType Directory -Path $dir | Out-Null
+    $vars = @{ DASH_DIR = $dir; KIT_ROOT = $sb.Kit; DASH_SCREEN = $screen; GHKIT_SERVER_ONLY = '1' }
+    if ($envTable) { foreach ($k in $envTable.Keys) { $vars[$k] = $envTable[$k] } }
+
+    $proc = Use-Sandbox $sb $vars {
+        $start = New-Object Diagnostics.ProcessStartInfo
+        $start.FileName = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
+        $start.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$($sb.Kit)\tools\dashboard\dash_server.ps1`""
+        $start.UseShellExecute = $false
+        $start.CreateNoWindow = $true
+        $start.RedirectStandardInput = $true
+        [Diagnostics.Process]::Start($start)
+    }
+    $proc.StandardInput.Close()
+    $started = New-Object PSObject -Property @{ base = ''; port = ''; token = ''; dir = $dir; proc = $proc }
+    $TestState.Servers += $started
+    $until = (Get-Date).AddSeconds(30)
+    while (-not (Test-Path -LiteralPath (Join-Path $dir 'ready'))) {
+        if ($proc.HasExited -or (Get-Date) -gt $until -or (Test-Path -LiteralPath (Join-Path $dir 'fail'))) {
+            throw 'the test server did not become ready'
+        }
+        Start-Sleep -Milliseconds 100
+    }
+    $ready = ConvertFrom-Ready $dir
+    foreach ($n in 'base', 'port', 'token') { $started.$n = $ready.$n }
+    $started
+}
+
+# Ask it to quit; kill the tree this test started only when it does not.
+function Stop-TestServer($s) {
+    if (-not $s.proc -or $s.proc.HasExited) { return }
+    if ($s.token) { try { Post $s '/api/quit' @{} | Out-Null } catch { } }
+    if (-not $s.proc.WaitForExit(20000)) { & "$env:SystemRoot\System32\taskkill.exe" /T /F /PID $s.proc.Id | Out-Null }
+}
+
+# $true when the run log shows $needle within 30 seconds.
+function Wait-Log($s, [string]$needle) {
+    $until = (Get-Date).AddSeconds(30)
+    while ((Get-Date) -lt $until) {
+        try { $log = Get-Api $s '/api/log?from=0' } catch { return $false }
+        if ($log.body.text -and $log.body.text.Contains($needle)) { return $true }
+        Start-Sleep -Milliseconds 200
+    }
+    $false
 }
