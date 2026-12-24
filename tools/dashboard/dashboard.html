@@ -828,8 +828,8 @@ $('helpBtn').addEventListener('click', function () {
     window.scrollTo(0, 0);
 });
 $('refreshBtn').addEventListener('click', refreshStatus);
-$('installBtn').addEventListener('click', function () { startRun('install'); });
-$('uninstallBtn').addEventListener('click', function () { startRun('uninstall'); });
+$('installBtn').addEventListener('click', function (event) { if (event.detail < 2) { startRun('install'); } });
+$('uninstallBtn').addEventListener('click', function (event) { if (event.detail < 2) { startRun('uninstall'); } });
 $('diagBtn').addEventListener('click', runDiagnose);
 $('saveBtn').addEventListener('click', saveLog);
 $('repoSelect').addEventListener('change', function () {

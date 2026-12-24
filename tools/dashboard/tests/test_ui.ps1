@@ -40,3 +40,5 @@ Assert-Equal @([regex]::Matches($h, '<input\b')).Count 1 'the only input is the 
 Assert-True ($h -notmatch 'checkbox|<textarea') 'no backup choice'
 Assert-True ($h.Contains("{ act: 'uninstall', confirm: 'YES', backup: true }")) 'uninstall sends YES and backup'
 Assert-True ($h.Contains('hosts.yml')) 'the backup notice names the login file'
+# the second click of a double-click on a home card lands on the new screen; it must not start a run
+foreach ($run in 'install','uninstall') { Assert-True ($h.Contains("`$('${run}Btn').addEventListener('click', function (event) { if (event.detail < 2) { startRun('$run'); } });")) "a double-click cannot start $run by accident" }
