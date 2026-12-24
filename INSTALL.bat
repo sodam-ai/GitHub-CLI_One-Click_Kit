@@ -379,16 +379,20 @@ REM ============================================
 REM   아래는 위에서 call 로 부르는 부분입니다.
 REM ============================================
 
-REM 공식 설치 파일 .msi 를 새로 만든 폴더에 내려받습니다. 결과 errorlevel:
+REM 공식 설치 파일 .msi 를 TEMP 바로 아래의 새 파일로 내려받습니다. 결과 errorlevel:
 REM   0 = 받았습니다. 이어서 RUN_MSI 를 부르세요.   1 = 받지 못했습니다.
 :DOWNLOAD_MSI
 set "ARCHTAG=amd64"
 if /i "%PROCESSOR_ARCHITECTURE%"=="ARM64" set "ARCHTAG=arm64"
 echo       최신 설치 파일을 내려받습니다... [!ARCHTAG!]
-REM 매번 새 폴더에 받습니다. 이미 있는 폴더면 mkdir 이 실패해 남이 넣어 둔 파일을 쓰지 않습니다.
-set "MSIDIR=!TEMP!\ghkit-msi-!RANDOM!!RANDOM!!RANDOM!"
-mkdir "!MSIDIR!" >nul 2>&1 || exit /b 1
-set "MSIPATH=!MSIDIR!\gh_latest_!ARCHTAG!.msi"
+REM 폴더를 따로 만들지 않습니다. 폴더는 연결 지점 junction 으로 바꿔치기해, 확인한 뒤에 다른 파일을 읽게 할 수 있습니다.
+set "MSIPATH=!TEMP!\ghkit-msi-!RANDOM!!RANDOM!!RANDOM!-!ARCHTAG!.msi"
+REM MSIRAN 은 RUN_MSI 가 만드는 표시 파일입니다. 그 이름을 누가 이미 쓰고 있으면 그만둡니다.
+set "MSIRAN=!MSIPATH!.ran"
+if exist "!MSIRAN!" exit /b 1
+REM 빈 파일을 먼저 새로 만듭니다. 같은 이름이 있으면 실패하므로 남의 파일을 덮어쓰거나 지우지 않습니다.
+powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "try { [IO.File]::Open($env:MSIPATH,'CreateNew','Write').Dispose(); exit 0 } catch { Write-Host $_.Exception.Message; exit 1 }"
+if not "!errorlevel!"=="0" exit /b 1
 REM 경로는 명령 글자에 끼워 넣지 않고 환경 변수 MSIPATH 로 넘깁니다. 이름에 ' 가 있어도 됩니다.
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; try { $r=Invoke-RestMethod -Uri 'https://api.github.com/repos/cli/cli/releases/latest' -Headers @{'User-Agent'='gh-oneclick-kit'} -TimeoutSec 60; $a=$r.assets | Where-Object { $_.name -like '*windows_!ARCHTAG!.msi' } | Select-Object -First 1; if(-not $a){ throw 'msi asset not found' }; Invoke-WebRequest -Uri $a.browser_download_url -OutFile $env:MSIPATH -UseBasicParsing -TimeoutSec 300; exit 0 } catch { Write-Host $_.Exception.Message; exit 1 }"
 if not "!errorlevel!"=="0" goto :MSI_NOT_DOWNLOADED
@@ -406,17 +410,20 @@ REM 모듈은 Windows 것을 직접 불러옵니다. PowerShell 7 이 남긴 PSM
 REM msiexec 는 창 프로그램이라 Out-Null 로 넘겨야 PowerShell 이 끝날 때까지 기다립니다.
 REM MSIARGS 는 msiexec 옵션입니다. 결과: MSIRC 에 msiexec 의 종료 코드를 담습니다. errorlevel:
 REM   0 = msiexec 를 실행했습니다.   1 = 실행하지 않았습니다. 서명을 확인하지 못했거나 PowerShell 이 도중에 멈췄습니다.
-REM 종료 코드만으로는 둘을 가릴 수 없어, msiexec 를 부르기 바로 전에 ran 파일을 만듭니다.
+REM 종료 코드만으로는 둘을 가릴 수 없어, msiexec 를 부르기 바로 전에 MSIRAN 파일을 만듭니다.
+REM 열어 둔 파일이 연결 reparse point 이면 다른 곳을 가리키도록 바꿀 수 있으므로 거절합니다.
 :RUN_MSI
-powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; $code=1; $lock=$null; try { Import-Module ($PSHOME+'\Modules\Microsoft.PowerShell.Security'); $lock=[IO.File]::Open($env:MSIPATH,'Open','Read','Read'); $q=[char]34; $want='CN={0}GitHub, Inc.{0}, O={0}GitHub, Inc.{0}, L=San Francisco, S=California, C=US' -f $q; $s=Get-AuthenticodeSignature -LiteralPath $env:MSIPATH; if($s.Status -eq 'Valid' -and $s.SignerCertificate.Subject -ceq $want){ $more=$env:MSIARGS.Split(' '); [IO.File]::WriteAllText($env:MSIDIR+'\ran',''); & msiexec.exe /i $env:MSIPATH $more | Out-Null; $code=$LASTEXITCODE } } catch { Write-Host $_.Exception.Message } finally { if($lock){ $lock.Dispose() } }; exit $code" <nul
+powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; $code=1; $lock=$null; try { Import-Module ($PSHOME+'\Modules\Microsoft.PowerShell.Security'); $lock=[IO.File]::Open($env:MSIPATH,'Open','Read','Read'); if([IO.File]::GetAttributes($env:MSIPATH) -band [IO.FileAttributes]::ReparsePoint){ throw 'the file is a link' }; $q=[char]34; $want='CN={0}GitHub, Inc.{0}, O={0}GitHub, Inc.{0}, L=San Francisco, S=California, C=US' -f $q; $s=Get-AuthenticodeSignature -LiteralPath $env:MSIPATH; if($s.Status -eq 'Valid' -and $s.SignerCertificate.Subject -ceq $want){ $more=$env:MSIARGS.Split(' '); [IO.File]::Open($env:MSIRAN,'CreateNew','Write').Dispose(); & msiexec.exe /i $env:MSIPATH $more | Out-Null; $code=$LASTEXITCODE } } catch { Write-Host $_.Exception.Message } finally { if($lock){ $lock.Dispose() } }; exit $code" <nul
 set "MSIRC=!errorlevel!"
 set "MSINOTRUN=1"
-if exist "!MSIDIR!\ran" set "MSINOTRUN=0"
+if exist "!MSIRAN!" set "MSINOTRUN=0"
 call :REMOVE_MSI
 exit /b !MSINOTRUN!
 
+REM 키트가 만든 파일 둘만 지웁니다. del 은 그 자리에 폴더나 연결 지점이 있으면 그 안의 파일을 지웁니다.
+REM [IO.File]::Delete 는 파일만 지우고 폴더 안으로 들어가지 않습니다.
 :REMOVE_MSI
-rmdir /s /q "!MSIDIR!" >nul 2>&1
+powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "foreach($f in $env:MSIPATH,$env:MSIRAN){ try { [IO.File]::Delete($f) } catch { } }; exit 0" <nul
 exit /b 0
 
 REM gh 를 PATH 와 기본 설치 위치에서 찾습니다. 찾으면 GH_EXE 에 경로를 담고 errorlevel 0.

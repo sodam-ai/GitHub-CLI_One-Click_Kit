@@ -72,6 +72,7 @@ public static class Fake
         if (msi != null && InSandbox(msi))
         {
             string dir = Path.GetDirectoryName(msi);
+            Log("msiexec ghkit folders=" + Directory.GetDirectories(dir, "ghkit*").Length);
             Log("msiexec probe read=" + Try(delegate { File.OpenRead(msi).Dispose(); })
                 + " write=" + Try(delegate { new FileStream(msi, FileMode.Open, FileAccess.Write, FileShare.ReadWrite).Dispose(); })
                 + " rename=" + Try(delegate { File.Move(msi, msi + ".moved"); File.Move(msi + ".moved", msi); })
@@ -102,6 +103,22 @@ public static class Fake
             if (Code("FAKE_POWERSHELL_EXIT") != 0) return Code("FAKE_POWERSHELL_EXIT");
             return RealPowershell(args);
         }
+        // So does the step that reserves the name of the download, for a file in the sandbox.
+        if (command.Contains("'CreateNew'") && !command.Contains("-OutFile"))
+        {
+            string name = Environment.GetEnvironmentVariable("MSIPATH");
+            return name != null && InSandbox(name) ? RealPowershell(args) : 97;
+        }
+        // And the clean-up, for files in the sandbox.
+        if (command.Contains("[IO.File]::Delete("))
+        {
+            foreach (string variable in new string[] { "MSIPATH", "MSIRAN" })
+            {
+                string name = Environment.GetEnvironmentVariable(variable);
+                if (name == null || !InSandbox(name)) return 97;
+            }
+            return RealPowershell(args);
+        }
         if (!command.Contains("-OutFile")) return 0;
         if (Flag("FAKE_DOWNLOAD_FAIL")) return 1;
 
@@ -111,15 +128,34 @@ public static class Fake
             string file = Path.GetFullPath(Environment.GetEnvironmentVariable("MSIPATH"));
             string inside = Path.GetDirectoryName(BinDir) + "\\";
             if (!file.StartsWith(inside, StringComparison.OrdinalIgnoreCase)) return 1;
+            // FAKE_MSI_LINK: meanwhile another process puts a link to it where the download was.
+            string link = Environment.GetEnvironmentVariable("FAKE_MSI_LINK");
+            if (!string.IsNullOrEmpty(link)) return Link(file, link);
             string source = Environment.GetEnvironmentVariable("FAKE_MSI_FILE");
             if (string.IsNullOrEmpty(source)) File.WriteAllText(file, "fake msi");
-            else File.Copy(source, file);
+            else File.Copy(source, file, true);
             return 0;
         }
         catch (Exception e)
         {
             Console.Error.WriteLine("fake powershell: " + e.Message);
             return 1;
+        }
+    }
+
+    // A symbolic link for a file, a junction for a folder; neither needs admin rights here.
+    static int Link(string path, string target)
+    {
+        if (!InSandbox(path) || !InSandbox(target)) return 1;
+        File.Delete(path);
+        ProcessStartInfo start = new ProcessStartInfo(
+            Environment.GetEnvironmentVariable("SystemRoot") + @"\System32\cmd.exe",
+            "/d /c mklink " + (Directory.Exists(target) ? "/J " : "") + "\"" + path + "\" \"" + target + "\" >nul");
+        start.UseShellExecute = false;
+        using (Process p = Process.Start(start))
+        {
+            p.WaitForExit();
+            return p.ExitCode;
         }
     }
 

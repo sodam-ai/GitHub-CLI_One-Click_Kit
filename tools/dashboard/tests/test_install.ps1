@@ -235,15 +235,17 @@ $folders = foreach ($run in 1, 2) {
     $sb = New-MsiSandbox
     Test-Gui (Invoke-Install $sb) 'ok' "msi run $run"
     $log = Get-Log $sb
-    Assert-True ($log -match '(?m)^msiexec /i .*gh_latest_\w+\.msi /passive /norestart') "msi run $run`: quiet install, no restart"
+    Assert-True ($log -match '(?m)^msiexec /i .*ghkit-msi-\d+-\w+\.msi /passive /norestart') "msi run $run`: quiet install, no restart"
     Assert-True ($log -match $locked) "msi run $run`: the file cannot be changed while msiexec runs"
     Assert-True ($log -match '(?m)^msiexec done') "msi run $run`: msiexec was waited for"
     $msi = Get-MsiArg $sb
-    Assert-True ($msi -match '\\temp\\ghkit-msi-\d+\\gh_latest_\w+\.msi$') "msi run $run`: its own folder in TEMP"
+    Assert-Equal (Split-Path $msi) "$($sb.Root)\temp" "msi run $run`: downloaded into TEMP itself"
+    Assert-True ((Split-Path $msi -Leaf) -match '^ghkit-msi-\d+-\w+\.msi$') "msi run $run`: a name of its own"
+    Assert-True ($log -match '(?m)^msiexec ghkit folders=0\s*$') "msi run $run`: no folder of the kit in TEMP"
     Assert-Equal (Get-TempLeft $sb) 0 "msi run $run`: nothing left in TEMP"
-    Split-Path (Split-Path $msi) -Leaf
+    Split-Path $msi -Leaf
 }
-Assert-True ($folders[0] -ne $folders[1]) 'msi: the folder name is new each run'
+Assert-True ($folders[0] -ne $folders[1]) 'msi: the file name is new each run'
 
 # the exit code of msiexec comes through
 $sb = New-MsiSandbox
@@ -268,6 +270,62 @@ $sb = New-MsiSandbox
 [IO.File]::WriteAllText("$($sb.Root)\temp\gh_latest_amd64.msi", 'left from before')
 Test-Gui (Invoke-Install $sb @{ FAKE_DOWNLOAD_FAIL='1' }) 'fail' 'download fails'
 Assert-True ((Get-Log $sb) -notmatch '(?m)^msiexec ') 'download fails: no old installer runs'
+Assert-True ((Get-TempLeft $sb) -eq 1 -and [IO.File]::ReadAllText("$($sb.Root)\temp\gh_latest_amd64.msi") -eq 'left from before') 'download fails: only the file of the kit is removed'
+
+# the random name is taken: nothing of someone else is overwritten or removed
+$link = 'https://github.com/cli/cli/releases/latest'
+$arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'amd64' }
+function New-FixedNameSandbox {
+    $box = New-MsiSandbox
+    $bat = Join-Path $box.Kit 'INSTALL.bat'
+    $text = [IO.File]::ReadAllText($bat)
+    if (-not $text.Contains('!RANDOM!!RANDOM!!RANDOM!')) { throw 'random name not found in INSTALL.bat' }
+    [IO.File]::WriteAllText($bat, $text.Replace('!RANDOM!!RANDOM!!RANDOM!', 'fixed'), (New-Object Text.UTF8Encoding($false)))
+    $box
+}
+$sb = New-FixedNameSandbox
+Test-Gui (Invoke-Install $sb) 'ok' 'fixed name, free'
+Assert-Equal (Get-MsiArg $sb) "$($sb.Root)\temp\ghkit-msi-fixed-$arch.msi" 'fixed name: the name the next cases take'
+foreach ($taken in "ghkit-msi-fixed-$arch.msi", "ghkit-msi-fixed-$arch.msi.ran") {
+    foreach ($mode in '--gui', '--classic') {
+        $sb = New-FixedNameSandbox
+        $file = "$($sb.Root)\temp\$taken"
+        [IO.File]::WriteAllText($file, 'not from the kit')
+        $r = Invoke-Install $sb @{} $mode $(if ($mode -eq '--gui') { '' } else { "`r`nx" })
+        Assert-Equal $r.code $(if ($mode -eq '--gui') { 3 } else { 2 }) "$mode, $taken taken: exit"
+        Assert-True ((Test-Path -LiteralPath $file) -and [IO.File]::ReadAllText($file) -eq 'not from the kit') "$mode, $taken taken: left as it was"
+        Assert-Equal (Get-TempLeft $sb) 1 "$mode, $taken taken: nothing added"
+        Assert-True ((Get-Log $sb) -notmatch '-OutFile|(?m)^msiexec ') "$mode, $taken taken: no download, no msiexec"
+    }
+}
+
+# a folder junction at the name of the download: refused, and the clean-up does not reach into it
+$sb = New-MsiSandbox
+$victim = Join-Path $sb.Root 'victim'
+New-Item -ItemType Directory -Path $victim | Out-Null
+[IO.File]::WriteAllText("$victim\keep.txt", 'keep')
+$r = Invoke-Install $sb @{ FAKE_MSI_LINK=$victim }
+Test-Gui $r 'fail' 'junction at the file name'
+Assert-True ((Get-Log $sb) -notmatch '(?m)^msiexec ') 'junction at the file name: msiexec never runs'
+Assert-True (Test-Path -LiteralPath "$victim\keep.txt") 'junction at the file name: the files behind it stay'
+
+# a symbolic link at the name of the download, to a file that would pass the signature check
+$sb = New-MsiSandbox
+$real = Join-Path $sb.Root 'real.msi'
+Copy-Item -LiteralPath $signed -Destination $real
+cmd /c "mklink `"$($sb.Root)\probe.lnk`" `"$real`" >nul 2>&1"
+if ($LASTEXITCODE -eq 0) {
+    $r = Invoke-Install $sb @{ FAKE_MSI_LINK=$real }
+    Test-Gui $r 'fail' 'link at the file name'
+    Assert-True ((Get-Log $sb) -match 'CreateNew' -and (Get-Log $sb) -match 'Get-AuthenticodeSignature') 'link at the file name: the check step ran'
+    Assert-True ((Get-Log $sb) -notmatch '(?m)^msiexec ') 'link at the file name: msiexec never runs'
+    Assert-True ($r.out.Contains($link)) 'link at the file name: manual download link'
+    Assert-True (Test-Path -LiteralPath $real) 'link at the file name: the target stays'
+    Assert-Equal (Get-TempLeft $sb) 0 'link at the file name: the link is removed'
+} else {
+    Write-Host '  SKIP a symbolic link cannot be created without admin rights on this PC'
+}
+
 
 # gh that scoop did not install, no winget: the .msi, never "scoop update"
 $sb = New-InstallSandbox
@@ -355,8 +413,11 @@ Assert-Equal ([regex]::Matches($download[0], '-TimeoutSec \d+').Count) 2 'downlo
 # one line runs msiexec: the one that holds the file open from before the check, and it wants GitHub
 $code = @([IO.File]::ReadAllLines((Join-Path $KitRoot 'INSTALL.bat')) | Where-Object { $_ -notmatch '^\s*REM' -and $_ -match 'msiexec' })
 Assert-Equal $code.Count 1 'one line runs msiexec'
-Assert-True ("$code" -match "Open\(\`$env:MSIPATH,'Open','Read','Read'\).*Get-AuthenticodeSignature.*& msiexec\.exe .*\| Out-Null") 'msiexec runs under the read lock'
+Assert-True ("$code" -match "Open\(\`$env:MSIPATH,'Open','Read','Read'\).*ReparsePoint.*Get-AuthenticodeSignature.*& msiexec\.exe .*\| Out-Null") 'msiexec runs under the read lock'
 Assert-True ("$code".Contains("`$want='CN={0}GitHub, Inc.{0}, O={0}GitHub, Inc.{0}, L=San Francisco, S=California, C=US' -f `$q;")) 'the shipped signer is GitHub'
+
+# "del" empties a folder it is given, also through a junction put there a moment ago: not used on our files
+Assert-True ([IO.File]::ReadAllText((Join-Path $KitRoot 'INSTALL.bat')) -notmatch '(?m)^(?!\s*REM).*\b(del|erase|rmdir|rd)\b.*MSI(PATH|RAN|DIR)') 'clean-up: no del on the download'
 
 # no branch of the gui part asks, pauses or opens anything
 $source = [IO.File]::ReadAllText((Join-Path $KitRoot 'INSTALL.bat'))
