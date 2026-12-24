@@ -197,7 +197,8 @@ public static class Fake
             Console.Error.WriteLine("not logged in to any hosts");
             return 1;
         }
-        if (matches.Count > 1)
+        // FAKE_LOGOUT_PICKS stands for a user answering the account prompt of an old gh.
+        if (matches.Count > 1 && !(user == null && Flag("FAKE_LOGOUT_PICKS")))
         {
             Console.Error.WriteLine("unable to determine which account to log out of");
             return 1;

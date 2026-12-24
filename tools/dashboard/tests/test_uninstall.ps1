@@ -144,6 +144,22 @@ $sb = New-Sandbox
 $r = Invoke-Bat $sb 'UNINSTALL.bat' '--gui YES backup' @{ FAKE_ACCOUNTS='github.com|alice|success'; FAKE_OLD_GH='1'; FAKE_LOGOUT_FAIL='1' } ''
 Assert-Equal (Get-Steps $r) 'backup:ok logout:fail remove:ok delete:ok' 'old gh still logged in is a failure'
 
+# old gh cannot pick among several accounts without a prompt; an expired one must not look like success
+$sb = New-Sandbox
+$r = Invoke-Bat $sb 'UNINSTALL.bat' '--gui YES backup' @{ FAKE_ACCOUNTS=$two; FAKE_OLD_GH='1' } ''
+Assert-Equal $r.code 0 'old gh, several accounts: removal goes on'
+Assert-Equal (Get-Steps $r) 'backup:ok logout:fail remove:ok delete:ok' 'old gh, several accounts, one expired is a failure'
+
+# old gh where the prompt logged one account out and an expired one is still stored
+$sb = New-Sandbox
+$r = Invoke-Bat $sb 'UNINSTALL.bat' '--gui YES backup' @{ FAKE_ACCOUNTS=$two; FAKE_OLD_GH='1'; FAKE_LOGOUT_PICKS='1' } ''
+Assert-Equal (Get-Steps $r) 'backup:ok logout:fail remove:ok delete:ok' 'old gh, an expired account left behind is a failure'
+
+# old gh with no stored account
+$sb = New-Sandbox
+$r = Invoke-Bat $sb 'UNINSTALL.bat' '--gui YES backup' @{ FAKE_OLD_GH='1' } ''
+Assert-Equal (Get-Steps $r) 'backup:ok logout:skip remove:ok delete:ok' 'old gh, no account is skipped'
+
 # classic path still asks and accepts typed answers: backup y, confirm YES
 $sb = New-Sandbox
 $r = Invoke-Bat $sb 'UNINSTALL.bat' '--classic' @{} "y`r`nYES`r`n"

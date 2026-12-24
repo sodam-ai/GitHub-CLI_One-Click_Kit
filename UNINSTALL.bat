@@ -276,17 +276,27 @@ if errorlevel 1 (
 )
 exit /b 0
 
-REM --json 을 모르는 옛 gh: 한 번 로그아웃하고, 그래도 로그인 상태면 실패로 봅니다.
+REM --json 을 모르는 옛 gh: 한 번만 로그아웃합니다. 저장된 계정이 처음부터 없으면 건너뜁니다.
+REM 로그아웃이 성공하고 남은 계정이 하나도 없어야 성공입니다.
+REM status 는 만료 계정만 남아도 실패하므로, 실패했다는 것만으로는 성공으로 보지 않습니다.
 :LOGOUT_OLD
+call :NO_ACCOUNTS
+if not errorlevel 1 exit /b 0
 set /a LOGOUT_N+=1
 if defined GUI (
     call gh auth logout <nul
 ) else (
     call gh auth logout
 )
-call gh auth status <nul >nul 2>&1
-if not errorlevel 1 set "LOGOUT_FAIL=1"
+if not "!errorlevel!"=="0" set "LOGOUT_FAIL=1"
+call :NO_ACCOUNTS
+if errorlevel 1 set "LOGOUT_FAIL=1"
 exit /b 0
+
+REM gh 에 저장된 계정이 하나도 없으면 errorlevel 0.
+:NO_ACCOUNTS
+gh auth status <nul 2>&1 | findstr /i /c:"not logged into any" >nul
+exit /b
 
 :DELETE_ONE
 if not exist "!TARGET!" exit /b 0
