@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>GitHub CLI 도우미 - 화면 시안</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Pretendard","Malgun Gothic",sans-serif;background:#f4f5fa;color:#0e1838;font-size:15px}
+.top{display:flex;align-items:center;gap:12px;height:60px;padding:0 28px;background:#fff;border-bottom:1px solid #e8eaf2}
+.logo{width:30px;height:30px;border-radius:8px;background:#0e1838;color:#fff;display:grid;place-items:center;font-weight:700;font-size:13px}
+.top b{font-size:15px}
+.pill{border:1px solid #d9dded;border-radius:99px;padding:8px 16px;background:#fff;font-size:13px}
+.right{margin-left:auto;display:flex;gap:8px}
+.mockbar{background:#fff7e0;border-bottom:1px solid #f1dfa8;padding:8px 28px;font-size:13px;display:flex;gap:10px;align-items:center}
+.mockbar a{padding:5px 12px;border-radius:99px;border:1px solid #d9c57f;text-decoration:none;color:#0e1838;background:#fff}
+.mockbar a.on{background:#0e1838;color:#fff}
+main{max-width:1040px;margin:0 auto;padding:30px 24px}
+h1{font-size:30px;margin-bottom:8px}
+.sub{color:#59648a;margin-bottom:18px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px}
+.chip{background:#fff;border:1px solid #e3e6f1;border-radius:99px;padding:7px 13px;font-size:13px}
+.chip::before{content:"";display:inline-block;width:8px;height:8px;border-radius:9px;background:#12a672;margin-right:8px}
+.hero{background:linear-gradient(135deg,#0e1838,#1d2f6b);color:#fff;border-radius:22px;padding:30px 34px;display:flex;align-items:center;gap:30px}
+.hero h2{font-size:24px;margin-bottom:8px}
+.hero p{color:#c9d1ee}
+.btn{display:inline-block;border:0;border-radius:12px;padding:14px 24px;font-size:15px;font-weight:700;background:#3560ff;color:#fff;cursor:pointer}
+.btn.ghost{background:#fff;color:#0e1838;border:1px solid #d9dded;font-weight:600;padding:10px 16px;font-size:14px}
+.btn.danger{background:#c8323c}
+.btn.off{background:#c3c7d6}
+.hero .btn{margin-left:auto;font-size:17px;padding:18px 34px}
+h3{margin:26px 0 12px;font-size:17px}
+h3 small{font-weight:400;color:#7a84a6;margin-left:8px;font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.card{background:#fff;border:1px solid #e3e6f1;border-radius:14px;padding:15px 16px}
+.card b{display:block;margin-bottom:4px}
+.card span{font-size:13px;color:#59648a}
+.tag{float:right;font-size:11px;border-radius:99px;padding:3px 8px;background:#e9eeff;color:#2846c4}
+.tag.term{background:#e9ebf2;color:#39415f}
+.row{display:flex;gap:10px;align-items:center;background:#fff;border:1px solid #e3e6f1;border-radius:14px;padding:14px 16px;margin-bottom:14px}
+select,input{font:inherit;border:1px solid #d9dded;border-radius:10px;padding:10px 12px;background:#fff}
+.tabs{display:flex;gap:6px;margin-bottom:10px}
+.tabs span{padding:9px 16px;border-radius:10px;background:#e9ebf4;font-size:14px}
+.tabs span.on{background:#0e1838;color:#fff}
+.list{background:#fff;border:1px solid #e3e6f1;border-radius:14px}
+.item{display:flex;gap:12px;align-items:center;padding:14px 16px;border-top:1px solid #eef0f7}
+.item:first-child{border-top:0}
+.item em{font-style:normal;color:#7a84a6;width:44px}
+.item .btn{margin-left:auto}
+.warn{background:#fff3f3;border:1px solid #f2caca;border-radius:16px;padding:22px 24px;line-height:2}
+.ok{background:#effaf5;border:1px solid #bfe8d6;border-radius:14px;padding:16px 18px;margin:14px 0;line-height:1.8}
+code{background:#eef0f7;border-radius:6px;padding:2px 6px;font-size:13px}
+section{display:none}
+section.on{display:block}
+</style>
+</head>
+<body>
+<div class="top"><div class="logo">gh</div><b>GitHub CLI 도우미</b><div class="right"><span class="pill">글자 크게</span><span class="pill">도움말</span></div></div>
+<div class="mockbar">화면 시안 (버튼은 동작하지 않음):
+ <a href="#home">1. 첫 화면</a><a href="#repo">2. 저장소 보기</a><a href="#remove">3. 제거</a></div>
+<main>
+<section id="home">
+ <h1>무엇을 할까요?</h1>
+ <p class="sub">처음이라면 큰 파란 버튼 하나만 누르면 됩니다.</p>
+ <div class="chips"><span class="chip">GitHub CLI 2.97.0 설치됨</span><span class="chip">로그인: 내계정</span><span class="chip">인터넷 연결됨</span></div>
+ <div class="hero"><div><h2>처음 시작하기</h2><p>설치 → 로그인 → 첫 저장소까지 순서대로 안내합니다.</p></div><button class="btn">이걸로 시작하기 &rarr;</button></div>
+ <h3>자주 쓰는 일<small>"창 안" 은 여기서 바로 · "검은 창" 은 질문에 답하는 창이 열립니다</small></h3>
+ <div class="grid">
+  <div class="card"><span class="tag">창 안</span><b>설치 · 업데이트</b><span>최신 버전으로 맞추기</span></div>
+  <div class="card"><span class="tag term">검은 창</span><b>로그인 관리</b><span>로그인 · 로그아웃 · 계정 전환</span></div>
+  <div class="card"><span class="tag">창 안</span><b>문제 해결</b><span>자동 점검과 해결 안내</span></div>
+  <div class="card"><span class="tag">창 안</span><b>제거</b><span>백업 후 안전하게 지우기</span></div>
+ </div>
+ <h3>GitHub 작업</h3>
+ <div class="grid">
+  <div class="card"><span class="tag">창 안</span><b>저장소</b><span>목록 · 정보 보기</span></div>
+  <div class="card"><span class="tag">창 안</span><b>풀 리퀘스트</b><span>목록 · 상태 보기</span></div>
+  <div class="card"><span class="tag">창 안</span><b>이슈</b><span>목록 · 상태 보기</span></div>
+  <div class="card"><span class="tag">창 안</span><b>릴리스 · Actions</b><span>목록 · 실행 결과 보기</span></div>
+  <div class="card"><span class="tag term">검은 창</span><b>Gist</b><span>코드 조각 공유</span></div>
+  <div class="card"><span class="tag term">검은 창</span><b>SSH / GPG 키</b><span>접속 · 서명 열쇠</span></div>
+  <div class="card"><span class="tag term">검은 창</span><b>검색 · Codespace</b><span>찾기 · 클라우드 환경</span></div>
+  <div class="card"><span class="tag term">검은 창</span><b>고급 기능</b><span>확장 · 설정 · API · 직접 입력</span></div>
+ </div>
+</section>
+
+<section id="repo">
+ <h1>저장소 보기</h1>
+ <p class="sub">저장소를 고르면 PR · 이슈 · 릴리스 · 실행 결과가 여기에 나옵니다.</p>
+ <div class="row"><b>저장소</b><select><option>내계정/my-project</option></select><input style="width:280px" placeholder="또는 owner/repo 직접 입력"><button class="btn ghost">브라우저에서 열기</button></div>
+ <div class="tabs"><span class="on">풀 리퀘스트 2</span><span>이슈 5</span><span>릴리스</span><span>Actions</span></div>
+ <div class="list">
+  <div class="item"><em>#12</em><div><b>로그인 화면 문구 수정</b><br><span class="sub">열림 · 어제</span></div><button class="btn ghost">브라우저에서 보기</button></div>
+  <div class="item"><em>#11</em><div><b>설치 안내 보강</b><br><span class="sub">병합됨 · 3일 전</span></div><button class="btn ghost">브라우저에서 보기</button></div>
+ </div>
+ <h3>바꾸는 작업<small>확인 질문이 있어 검은 창에서 진행합니다 (위에서 고른 저장소로 열림)</small></h3>
+ <div class="row"><button class="btn ghost">PR 만들기 · 병합</button><button class="btn ghost">이슈 만들기 · 닫기</button><button class="btn ghost">릴리스 만들기</button><button class="btn ghost">저장소 만들기 · 복제</button></div>
+</section>
+
+<section id="remove">
+ <h1>GitHub CLI 제거</h1>
+ <p class="sub">지우기 전에 무엇이 사라지는지 확인하세요.</p>
+ <div class="warn">&#9888; 로그인된 <b>모든 계정</b>에서 로그아웃합니다<br>&#9888; GitHub CLI 프로그램을 제거합니다<br>&#9888; 설정 폴더를 삭제합니다 <code>%APPDATA%\GitHub CLI</code></div>
+ <div class="ok"><label><input type="checkbox" checked> <b>지우기 전에 설정 백업하기</b> (권장)</label><br>백업 위치: 키트 폴더의 <code>gh-config-backup</code></div>
+ <div class="row"><b>확인</b><input placeholder="YES 를 입력하세요"><button class="btn off">제거하기</button></div>
+</section>
+</main>
+<script>
+function show(){var id=location.hash.slice(1)||"home";document.querySelectorAll("section").forEach(function(s){s.classList.toggle("on",s.id===id)});document.querySelectorAll(".mockbar a").forEach(function(a){a.classList.toggle("on",a.getAttribute("href")==="#"+id)})}
+window.addEventListener("hashchange",show);show();
+</script>
+</body>
+</html>
