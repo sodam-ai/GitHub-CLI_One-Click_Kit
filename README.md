@@ -192,7 +192,7 @@ flowchart TD
 
 > ZIP 안에서 바로 더블클릭하지 말고, `.bat` 파일만 따로 빼내지 마세요. `tools` 폴더가 함께 있어야 창이 뜹니다.
 >
-> **Releases 페이지의 v1.0.0은 대시보드가 없는 옛 버전입니다.** 위 방법으로 받으세요.
+> [Releases 페이지](https://github.com/sodam-ai/GitHub-CLI_One-Click_Kit/releases/latest)의 **v2.0.0 이상**에 있는 `GitHub-CLI_One-Click_Kit.zip`을 받아도 됩니다(시험 파일을 뺀 판, 풀면 `GitHub-CLI_One-Click_Kit` 폴더). v1.0.0은 대시보드가 없는 옛 버전입니다.
 
 ### 방법 B: Git으로 받기 (Git을 아는 분)
 
@@ -877,7 +877,7 @@ GitHub-CLI_One-Click_Kit
 실제 Git 기록을 바탕으로 정리했습니다. 제목을 눌러 펼치세요.
 
 <details>
-<summary><b>2026-12-25: 대시보드 창, 안전성 수정, 문서 정리</b></summary>
+<summary><b>2026-12-25: v2.0.0 대시보드 창, 안전성 수정, 문서 정리</b></summary>
 
 - 세 bat 파일을 실행하면 **대시보드 창**이 열리도록 추가
 - 제거: 실제 설정 백업, 백업 실패·제거 실패 시 중단, 로그인 파일은 백업에서 제외, 지울 도구가 없으면 로그아웃하지 않음

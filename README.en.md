@@ -192,7 +192,7 @@ No special requirements. The kit itself is under 1 MB. `gh` and any repositories
 
 > Don't run the files from inside the ZIP, and don't move a `.bat` file out on its own. The window needs the `tools` folder next to it.
 >
-> **v1.0.0 on the Releases page is an old version without the dashboard.** Download as above.
+> You can also download `GitHub-CLI_One-Click_Kit.zip` from **v2.0.0 or later** on the [Releases page](https://github.com/sodam-ai/GitHub-CLI_One-Click_Kit/releases/latest) (without the test files; it extracts to a `GitHub-CLI_One-Click_Kit` folder). v1.0.0 is an old version without the dashboard.
 
 ### Option B: Git (if you know Git)
 
@@ -877,7 +877,7 @@ Things that may appear while you use it: `gh-help-log.txt`, `gh-config-backup\`,
 Based on the actual Git history. Click a title to open it.
 
 <details>
-<summary><b>2026-12-25: dashboard window, safety fixes, documents tidied</b></summary>
+<summary><b>2026-12-25: v2.0.0 dashboard window, safety fixes, documents tidied</b></summary>
 
 - Running any of the three bat files now opens a **dashboard window**
 - Removal: backs up the real settings, stops if backup or removal fails, leaves the login file out of backups, does not log out when nothing can remove `gh`
