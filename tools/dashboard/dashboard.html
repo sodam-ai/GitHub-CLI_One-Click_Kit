@@ -1,0 +1,859 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GitHub CLI 도우미</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none !important}
+html.big{zoom:1.2}
+body{font-family:"Pretendard","Malgun Gothic",sans-serif;background:#f4f5fa;color:#0e1838;font-size:15px;line-height:1.5}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+button:disabled{cursor:default}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #7d98ff;outline-offset:2px}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:12px;min-height:60px;padding:8px 28px;background:#fff;border-bottom:1px solid #e8eaf2}
+.logo{width:30px;height:30px;border-radius:8px;background:#0e1838;color:#fff;display:grid;place-items:center;font-weight:700;font-size:13px}
+.pill{border:1px solid #d9dded;border-radius:99px;padding:8px 16px;background:#fff;font-size:13px;white-space:nowrap}
+.pill[aria-pressed="true"],.pill[aria-expanded="true"]{background:#0e1838;color:#fff}
+.right{margin-left:auto;display:flex;gap:8px}
+.banner{background:#c8323c;color:#fff;padding:12px 28px;font-weight:700}
+.help{width:calc(100% - 48px);max-width:992px;margin:16px auto 0;padding:18px 24px;background:#fff;border:1px solid #cdd6fb;border-radius:14px;line-height:1.9}
+.help ul{padding-left:20px}
+main{max-width:1040px;margin:0 auto;padding:26px 24px 110px}
+h1{font-size:30px;margin-bottom:8px}
+h3{margin:26px 0 12px;font-size:17px}
+h3 small{font-weight:400;color:#5f698c;margin-left:8px;font-size:13px}
+.sub{color:#59648a;margin-bottom:18px}
+.back{border:0;background:none;color:#2846c4;font-size:14px;padding:4px 0;margin-bottom:10px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+.chip{background:#fff;border:1px solid #e3e6f1;border-radius:99px;padding:7px 13px;font-size:13px;text-align:left}
+.chip::before{content:"";display:inline-block;width:8px;height:8px;border-radius:9px;background:#9aa1ba;margin-right:8px}
+.chip.ok::before{background:#12a672}
+.chip.bad::before{background:#c8323c}
+.chip.warn{background:#fff7e0;border-color:#e6c766}
+.chip.warn::before{background:#d29200}
+.link{border:0;background:none;color:#2846c4;font-size:13px;text-decoration:underline;padding:4px}
+.note{background:#fff7e0;border:1px solid #f1dfa8;border-radius:12px;padding:12px 16px;margin-bottom:14px}
+.hero{background:linear-gradient(135deg,#0e1838,#1d2f6b);color:#fff;border-radius:22px;padding:30px 34px;display:flex;flex-wrap:wrap;align-items:center;gap:20px 30px}
+.hero h2{font-size:24px;margin-bottom:8px}
+.hero p{color:#c9d1ee}
+.btn{display:inline-block;border:0;border-radius:12px;padding:14px 24px;font-size:15px;font-weight:700;background:#3560ff;color:#fff;white-space:normal}
+#saveMsg{overflow-wrap:anywhere}
+.msg .btn{flex:none;white-space:nowrap}
+.btn.ghost{background:#fff;color:#0e1838;border:1px solid #d9dded;font-weight:600;padding:10px 16px;font-size:14px}
+.btn.danger{background:#c8323c;padding-left:40px;padding-right:40px}
+.btn:disabled{background:#c3c7d6;color:#fff;border-color:#c3c7d6}
+.hero .btn{margin-left:auto;font-size:17px;padding:18px 34px}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.card{position:relative;display:flex;flex-direction:column;justify-content:flex-start;align-items:flex-start;width:100%;text-align:left;background:#fff;border:1px solid #e3e6f1;border-radius:14px;padding:15px 16px}
+button.card:hover{border-color:#3560ff}
+.card b{display:block;margin-bottom:4px;padding-right:56px}
+.card span.desc{display:block;font-size:13px;color:#59648a}
+.tag{position:absolute;top:14px;right:12px;font-size:11px;border-radius:99px;padding:3px 8px;background:#e9eeff;color:#2846c4}
+.tag.term{background:#e9ebf2;color:#39415f}
+.minis{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.minis .btn.ghost{padding:6px 10px;font-size:13px;border-radius:8px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:#fff;border:1px solid #e3e6f1;border-radius:14px;padding:14px 16px;margin-bottom:14px}
+select,input{border:1px solid #d9dded;border-radius:10px;padding:10px 12px;background:#fff;min-width:0}
+select{flex:1 1 240px}
+input{flex:1 1 240px}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.tabs button{border:0;padding:9px 16px;border-radius:10px;background:#e9ebf4;font-size:14px}
+.tabs button[aria-selected="true"]{background:#0e1838;color:#fff}
+.list{background:#fff;border:1px solid #e3e6f1;border-radius:14px}
+.box{background:#fff;border:1px solid #e3e6f1;border-radius:14px;padding:16px 18px}
+.item{display:flex;gap:12px;align-items:center;padding:14px 16px;border-top:1px solid #eef0f7}
+.item:first-child{border-top:0}
+.item em{font-style:normal;color:#5f698c;flex:0 0 auto;min-width:44px;max-width:130px;overflow-wrap:anywhere}
+.item .body{flex:1 1 12em;min-width:0;overflow-wrap:anywhere}
+.item .body b{display:block}
+.meta{color:#59648a;font-size:13px}
+.mark{flex:0 0 auto;font-size:12px;font-weight:700;border-radius:99px;padding:4px 10px;background:#e3f6ee;color:#0b7a53}
+.mark.bad{background:#fdecec;color:#b02a33}
+.mark.warn{background:#fff1cc;color:#7a5600}
+.loses{background:#fff3f3;border:1px solid #f2caca;border-radius:16px;padding:20px 24px;line-height:2}
+.loses ul,.extra ul{list-style:none;padding-left:22px}
+.keeps{background:#effaf5;border:1px solid #bfe8d6;border-radius:14px;padding:16px 18px;margin:14px 0;line-height:1.8}
+.extra{margin-top:14px;line-height:1.9}
+code{font-family:Consolas,"Malgun Gothic",monospace;background:#eef0f7;border-radius:6px;padding:2px 6px;font-size:13px;overflow-wrap:anywhere}
+#repoMsg>:last-child{margin-bottom:14px}
+.act{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin:16px 0}
+.result{border-radius:14px;padding:16px 18px;margin:0 0 14px;line-height:1.8;background:#fff;border:1px solid #e3e6f1;overflow-wrap:anywhere}
+.result b{display:block;font-size:17px}
+.result ul{list-style:none;margin:6px 0}
+.result.good{background:#effaf5;border-color:#bfe8d6}
+.result.bad{background:#fff3f3;border-color:#f2caca}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font-family:Consolas,"Malgun Gothic",monospace;font-size:13px;background:#eef0f7;border-radius:10px;padding:12px 14px}
+pre.log{max-height:300px;overflow:auto;background:#0e1838;color:#e6e9f7}
+.err{color:#b02a33;font-weight:700}
+.pad{padding:16px 18px}
+.msg{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);width:calc(100% - 32px);max-width:760px;display:flex;gap:14px;align-items:center;justify-content:space-between;background:#0e1838;color:#fff;border-radius:14px;padding:14px 18px;box-shadow:0 10px 30px rgba(14,24,56,.3)}
+.msg.bad{background:#8e1f28}
+@media (max-width:900px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:560px){.grid{grid-template-columns:minmax(0,1fr)}.item{flex-wrap:wrap}}
+</style>
+</head>
+<body data-start="__KIT_SCREEN__">
+<header class="top">
+ <div class="logo">gh</div><b>GitHub CLI 도우미</b>
+ <div class="right">
+  <button type="button" class="pill" id="bigBtn" aria-pressed="false">글자 크게</button>
+  <button type="button" class="pill" id="helpBtn" aria-expanded="false" aria-controls="help">도움말</button>
+ </div>
+</header>
+<div id="lost" class="banner" role="alert" hidden>대시보드와 연결이 끊겼습니다. 이 창을 닫고 키트 폴더의 bat 파일을 다시 더블클릭해 주세요.</div>
+<aside id="help" class="help" hidden>
+ <ul>
+  <li><b>창 안</b>: 이 창에서 바로 합니다. <b>검은 창</b>: 질문에 답하는 창이 새로 열립니다.</li>
+  <li>처음이라면 첫 화면의 "이걸로 시작하기" 하나만 누르면 됩니다.</li>
+  <li>설치·업데이트·제거 중에는 Windows 허락 창이 뜰 수 있습니다. [예] 를 누르세요.</li>
+  <li>검은 창에서 로그인한 뒤 이 창으로 돌아오면 상태를 새로 확인합니다.</li>
+  <li>이 창을 닫으면 끝납니다. 설치·제거 중이면 끝까지 마친 뒤 끝납니다.</li>
+ </ul>
+</aside>
+<main>
+
+<section data-screen="home" hidden>
+ <h1>무엇을 할까요?</h1>
+ <p class="sub">처음이라면 큰 파란 버튼 하나만 누르면 됩니다.</p>
+ <div class="chips"><span class="chips" id="chips" style="display:contents"></span><button type="button" class="link" id="refreshBtn">새로고침</button></div>
+ <div id="homeNote" class="note" hidden></div>
+ <div class="hero">
+  <div><h2>처음 시작하기 (쉬운 시작)</h2><p>설치 → 로그인 → 첫 저장소까지 순서대로 안내합니다.</p></div>
+  <button type="button" class="btn" id="startBtn" data-menu="17">이걸로 시작하기 &rarr;</button>
+ </div>
+ <h3>자주 쓰는 일<small>"창 안" 은 여기서 바로 · "검은 창" 은 질문에 답하는 창이 열립니다</small></h3>
+ <div class="grid">
+  <button type="button" class="card" data-go="install"><span class="tag">창 안</span><b>설치 · 업데이트</b><span class="desc">최신 버전으로 맞추기</span></button>
+  <button type="button" class="card" data-menu="1"><span class="tag term">검은 창</span><b>로그인 관리</b><span class="desc">로그인 · 로그아웃 · 계정 전환</span></button>
+  <button type="button" class="card" data-go="diagnose"><span class="tag">창 안</span><b>문제 해결</b><span class="desc">자동 점검과 해결 안내</span></button>
+  <button type="button" class="card" data-go="uninstall"><span class="tag">창 안</span><b>제거</b><span class="desc">백업 후 안전하게 지우기</span></button>
+ </div>
+ <h3>GitHub 작업</h3>
+ <div class="grid">
+  <button type="button" class="card" data-go="repo" data-tab="pr"><span class="tag">창 안</span><b>저장소</b><span class="desc">저장소를 골라 보기</span></button>
+  <button type="button" class="card" data-go="repo" data-tab="pr"><span class="tag">창 안</span><b>풀 리퀘스트</b><span class="desc">목록 · 상태 보기</span></button>
+  <button type="button" class="card" data-go="repo" data-tab="issue"><span class="tag">창 안</span><b>이슈</b><span class="desc">목록 · 상태 보기</span></button>
+  <button type="button" class="card" data-go="repo" data-tab="release"><span class="tag">창 안</span><b>릴리스 · Actions</b><span class="desc">목록 · 실행 결과 보기</span></button>
+  <button type="button" class="card" data-menu="5"><span class="tag term">검은 창</span><b>Gist 작업</b><span class="desc">코드 조각 · 메모 공유</span></button>
+  <button type="button" class="card" data-menu="8"><span class="tag term">검은 창</span><b>SSH / GPG 키 관리</b><span class="desc">접속 · 서명 열쇠</span></button>
+  <div class="card"><span class="tag term">검은 창</span><b>검색 · Codespace</b><span class="desc">찾기 · 클라우드 환경</span>
+   <div class="minis"><button type="button" class="btn ghost" data-menu="11">GitHub 검색</button><button type="button" class="btn ghost" data-menu="12">Codespace 작업</button></div>
+  </div>
+  <div class="card"><span class="tag term">검은 창</span><b>고급 기능</b><span class="desc">익숙한 분을 위한 기능</span>
+   <div class="minis"><button type="button" class="btn ghost" data-menu="9">확장 기능 관리</button><button type="button" class="btn ghost" data-menu="10">설정 / 별칭</button><button type="button" class="btn ghost" data-menu="13">API 호출</button><button type="button" class="btn ghost" data-menu="15">직접 명령 입력</button></div>
+  </div>
+ </div>
+</section>
+
+<section data-screen="repo" hidden>
+ <button type="button" class="back" data-go="home">&larr; 처음 화면</button>
+ <h1>저장소 보기</h1>
+ <p class="sub">저장소를 고르면 PR · 이슈 · 릴리스 · 실행 결과가 여기에 나옵니다.</p>
+ <div id="loginNote" class="note" hidden>GitHub 에 로그인해야 목록을 볼 수 있습니다. 로그인한 뒤 이 창으로 돌아오세요. <button type="button" class="btn ghost" data-menu="1">로그인 관리 열기</button></div>
+ <div class="row">
+  <b>저장소</b>
+  <select id="repoSelect" aria-label="내 저장소"></select>
+  <input id="repoInput" type="text" maxlength="200" aria-label="저장소 직접 입력" placeholder="또는 owner/repo 직접 입력" autocomplete="off" spellcheck="false">
+  <button type="button" class="btn ghost" id="repoGo">보기</button>
+  <button type="button" class="btn ghost" id="repoReload">목록 새로고침</button>
+ </div>
+ <div id="repoMsg"></div>
+ <div class="tabs" role="tablist">
+  <button type="button" role="tab" data-tab="pr">풀 리퀘스트</button>
+  <button type="button" role="tab" data-tab="issue">이슈</button>
+  <button type="button" role="tab" data-tab="release">릴리스</button>
+  <button type="button" role="tab" data-tab="run">Actions</button>
+ </div>
+ <div id="itemsNote" class="box" aria-live="polite"></div>
+ <div id="items" class="list" hidden></div>
+ <h3>바꾸는 작업<small>질문에 답해야 해서 검은 창에서 합니다 (위에서 고른 저장소로 열림)</small></h3>
+ <div class="row">
+  <button type="button" class="btn ghost" data-menu="3" data-withrepo>풀 리퀘스트 작업 (만들기 · 병합)</button>
+  <button type="button" class="btn ghost" data-menu="4" data-withrepo>이슈 작업 (만들기 · 닫기)</button>
+  <button type="button" class="btn ghost" data-menu="6" data-withrepo>릴리스 작업 (만들기)</button>
+  <button type="button" class="btn ghost" data-menu="7" data-withrepo>워크플로 / Actions (다시 실행 · 취소)</button>
+  <button type="button" class="btn ghost" data-menu="2" data-withrepo>저장소 작업 (만들기 · 복제)</button>
+ </div>
+</section>
+
+<section data-screen="install" hidden>
+ <button type="button" class="back" data-go="home">&larr; 처음 화면</button>
+ <h1>설치 · 업데이트</h1>
+ <p class="sub">진행하는 동안 Windows 허락 창이 뜰 수 있습니다. 뜨면 [예] 를 누르세요.</p>
+ <div class="row"><b id="curVersion"></b><button type="button" class="btn" id="installBtn" disabled>설치 · 업데이트</button></div>
+ <div id="installResult" class="result" role="status" hidden></div>
+ <pre id="installLog" class="log" hidden></pre>
+</section>
+
+<section data-screen="diagnose" hidden>
+ <button type="button" class="back" data-go="home">&larr; 처음 화면</button>
+ <h1>문제 해결</h1>
+ <p class="sub">안 되는 것이 있으면 아래 결과의 안내를 따라 하세요.</p>
+ <div id="diagList" class="list"></div>
+ <div class="act">
+  <button type="button" class="btn ghost" id="diagBtn">다시 점검</button>
+  <button type="button" class="btn ghost" id="saveBtn">점검 결과를 파일로 저장</button>
+  <span class="meta">로그인 열쇠(토큰)는 파일에 넣지 않습니다.</span>
+ </div>
+ <div id="saveMsg" role="status"></div>
+</section>
+
+<section data-screen="uninstall" hidden>
+ <button type="button" class="back" data-go="home">&larr; 처음 화면</button>
+ <h1>GitHub CLI 제거</h1>
+ <p class="sub">지우기 전에 무엇이 사라지는지 확인하세요.</p>
+ <div class="loses">
+  <div>&#9888; 로그인된 <b>모든 계정</b>에서 로그아웃합니다</div>
+  <div>&#9888; GitHub CLI 프로그램을 제거합니다</div>
+  <div>&#9888; 아래 설정 폴더를 삭제합니다</div>
+  <ul id="dirList"></ul>
+ </div>
+ <div id="extraBox" class="extra" hidden>직접 지정한 설정 폴더는 다른 파일이 있을 수 있어 <b>지우지 않습니다</b> (백업만 합니다).<ul id="extraList"></ul></div>
+ <div class="keeps">
+  지우기 전에 설정을 키트 폴더의 <code>gh-config-backup</code> 에 항상 백업합니다. 백업에 실패하면 아무것도 지우지 않습니다.<br>
+  백업에는 로그인 정보를 넣지 않습니다. 로그인 열쇠(토큰)가 들어 있을 수 있는 <code>hosts.yml</code> 파일은 백업하는 모든 설정 폴더에서 뺍니다(제거한 뒤에 쓸 수 있는 열쇠가 키트 폴더에 남지 않게 합니다). 다시 설치하면 다시 로그인합니다.
+ </div>
+ <div class="act"><button type="button" class="btn danger" id="uninstallBtn" disabled>제거</button><span class="meta">Windows 허락 창이 뜨면 [예] 를 누르세요.</span></div>
+ <div id="uninstallResult" class="result" role="status" hidden></div>
+ <div id="uninstallState"></div>
+ <pre id="uninstallLog" class="log" hidden></pre>
+</section>
+</main>
+
+<div id="msg" class="msg" role="status" hidden><span id="msgText"></span><button type="button" class="btn ghost" id="msgClose">닫기</button></div>
+
+<script nonce="__KIT_NONCE__">
+(function () {
+'use strict';
+var token = '__KIT_TOKEN__';
+
+var LOST = '대시보드와 연결이 끊겼습니다. 이 창을 닫고 키트 폴더의 bat 파일을 다시 더블클릭해 주세요.';
+var BROKEN = '요청을 처리하지 못했습니다. 이 창을 닫고 bat 파일을 다시 더블클릭해 주세요.';
+// Answers of the server itself ({"err": ...}), and no answer at all.
+var API_TEXT = {
+    offline: LOST,
+    auth: LOST,
+    busy: '다른 창에서 설치 또는 제거가 진행 중입니다. 끝날 때까지 기다린 뒤 다시 눌러 주세요.',
+    server: '대시보드에서 문제가 생겼습니다. 다시 눌러 보고, 계속되면 이 창을 닫고 bat 파일을 다시 더블클릭해 주세요.',
+    repo: '저장소 이름 형식이 올바르지 않습니다. owner/repo 처럼 입력해 주세요.',
+    url: '이 주소는 열 수 없습니다. 목록을 다시 불러온 뒤 눌러 주세요.'
+};
+// What could not be asked of GitHub CLI ({"error": {"id": ...}}).
+var GH_TEXT = {
+    gh_missing: 'GitHub CLI 가 설치돼 있지 않습니다. "설치 · 업데이트" 화면에서 설치해 주세요.',
+    timeout: 'GitHub 의 응답이 너무 늦습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.',
+    start_failed: 'GitHub CLI 를 실행하지 못했습니다. PC 를 다시 시작한 뒤 해 보고, 계속되면 "설치 · 업데이트" 를 해 주세요.',
+    not_logged_in: '로그인이 필요합니다. "로그인 관리" 를 눌러 로그인한 뒤 다시 눌러 주세요.',
+    gh_failed: 'GitHub 에서 내용을 가져오지 못했습니다. 저장소 이름, 인터넷 연결, 로그인 상태를 확인해 주세요.',
+    bad_output: '받은 내용을 읽지 못했습니다. "설치 · 업데이트" 를 한 뒤 다시 해 주세요.',
+    bad_repo: '저장소 이름 형식이 올바르지 않습니다. owner/repo 처럼 입력해 주세요.',
+    bad_tab: '이 목록은 볼 수 없습니다. 이 창을 닫고 다시 열어 주세요.',
+    write_failed: '파일을 저장하지 못했습니다. 키트 폴더에 쓸 수 있는지, gh-help-log.txt 를 열어 둔 프로그램이 있는지 확인해 주세요.'
+};
+var STATE_TEXT = { open: '열림', merged: '병합됨', closed: '닫힘', draft: '초안', latest: '최신', prerelease: '시험판', success: '성공', failure: '실패', running: '진행 중' };
+var EMPTY_TEXT = { pr: '풀 리퀘스트가 없습니다.', issue: '이슈가 없습니다.', release: '릴리스가 없습니다.', run: '실행 기록이 없습니다.' };
+var STEP_NAME = { install: '설치·업데이트', backup: '설정 백업', logout: '로그아웃', remove: '프로그램 제거', 'delete': '설정 폴더 삭제' };
+var STEP_STATE = { ok: '성공', skip: '건너뜀 (할 것이 없음)', fail: '실패' };
+
+var state = {
+    screen: 'home', tab: 'pr',
+    status: null, statusBusy: false, statusAgain: false, statusFailed: '', statusAt: 0,
+    ready: false, running: false,
+    repos: null, reposBusy: false, reposFailed: false,
+    seq: 0, counts: {}, countsRepo: '',
+    info: null, infoSeq: 0, diagBusy: false
+};
+
+function $(id) { return document.getElementById(id); }
+function sleep(ms) { return new Promise(function (done) { setTimeout(done, ms); }); }
+function list(value) { return [].concat(value || []); }
+
+// Every text from the server goes in as text: titles are written by strangers.
+function el(tag, cls, text) {
+    var node = document.createElement(tag);
+    if (cls) { node.className = cls; }
+    if (text !== undefined && text !== null) { node.textContent = text; }
+    if (tag === 'button') { node.type = 'button'; }
+    return node;
+}
+function fill(node, children) {
+    node.textContent = '';
+    list(children).forEach(function (child) { if (child) { node.appendChild(child); } });
+}
+
+async function api(path, body) {
+    var options = { headers: { 'X-Kit-Token': token }, cache: 'no-store' };
+    if (body !== undefined) {
+        options.method = 'POST';
+        options.body = JSON.stringify(body);
+    }
+    var response, data = null;
+    try { response = await fetch(path, options); }
+    catch (e) { return { ok: false, err: 'offline' }; }
+    try { data = await response.json(); } catch (e) { data = null; }
+    if (response.ok && data) { return { ok: true, data: data }; }
+    return { ok: false, err: (data && data.err) || 'server' };
+}
+function apiText(code) { return API_TEXT[code] || BROKEN; }
+
+// null when the answer is good, else what to say.
+function problem(r) {
+    if (!r.ok) { return { id: r.err, text: apiText(r.err), detail: '' }; }
+    var error = r.data.error;
+    if (!error) { return null; }
+    var detail = error.detail && error.detail !== error.id ? String(error.detail) : '';
+    return { id: error.id, text: GH_TEXT[error.id] || GH_TEXT.gh_failed, detail: detail };
+}
+function problemNodes(p) {
+    var nodes = [el('p', 'err', p.text)];
+    if (p.detail) {
+        nodes.push(el('p', 'meta', '원문:'), el('pre', '', p.detail));
+    }
+    return nodes;
+}
+
+// ---- messages --------------------------------------------------------------------------------
+var messageTimer = 0;
+function hideMessage() { $('msg').hidden = true; }
+function say(text, bad) {
+    clearTimeout(messageTimer);
+    $('msgText').textContent = text;
+    $('msg').className = bad ? 'msg bad' : 'msg';
+    $('msg').hidden = false;
+    if (!bad) { messageTimer = setTimeout(hideMessage, 8000); }
+}
+
+// ---- status ----------------------------------------------------------------------------------
+function chip(kind, text) { return el('span', 'chip ' + kind, text); }
+
+function renderStatus() {
+    var s = state.status, chips = [], note = '';
+    if (!s) {
+        chips.push(chip('', state.statusBusy ? '상태를 확인하는 중...' : '상태를 확인하지 못했습니다'));
+        if (!state.statusBusy) { note = state.statusFailed; }
+    } else {
+        chips.push(s.ghVersion ? chip('ok', 'GitHub CLI ' + s.ghVersion + ' 설치됨') : chip('bad', 'GitHub CLI 설치 안 됨'));
+        if (s.loggedIn) { chips.push(chip('ok', s.account ? '로그인: ' + s.account : '로그인됨')); }
+        else if (!s.net) { chips.push(chip('warn', '로그인 확인 불가 (인터넷 없음)')); }
+        else if (s.error && s.error.id !== 'gh_missing') { chips.push(chip('warn', '로그인 확인 실패')); }
+        else { chips.push(chip('', '로그인 안 됨')); }
+        // Without a network every good login looks expired: say nothing then.
+        if (s.net && s.hasStale) {
+            var names = list(s.stale).filter(Boolean);
+            var warn = el('button', 'chip warn', '주의: 로그인이 만료된 계정이 있습니다' + (names.length ? ' (' + names.join(', ') + ')' : '') + ' - 눌러서 다시 로그인');
+            warn.setAttribute('data-menu', '1');
+            chips.push(warn);
+        }
+        chips.push(s.net ? chip('ok', '인터넷 연결됨') : chip('bad', '인터넷 연결 안 됨'));
+        if (state.statusBusy) { chips.push(chip('', '새로 확인하는 중...')); }
+        if (!s.ghVersion) { note = 'GitHub CLI 가 아직 없습니다. "이걸로 시작하기" 를 누르면 설치 화면으로 갑니다.'; }
+        else if (s.net && s.error && s.error.id !== 'gh_missing') { note = GH_TEXT[s.error.id] || GH_TEXT.gh_failed; }
+    }
+    fill($('chips'), chips);
+    $('homeNote').textContent = note;
+    $('homeNote').hidden = !note;
+
+    var waiting = !s && state.statusBusy;
+    $('startBtn').disabled = waiting;
+    $('startBtn').textContent = waiting ? '확인 중...' : '이걸로 시작하기 →';
+
+    var version = '';
+    if (s) { version = s.ghVersion ? '현재 버전: GitHub CLI ' + s.ghVersion : '지금은 GitHub CLI 가 설치돼 있지 않습니다.'; }
+    else { version = state.statusBusy ? '현재 버전을 확인하는 중...' : '현재 버전을 확인하지 못했습니다.'; }
+    $('curVersion').textContent = version;
+    $('installBtn').textContent = s ? (s.ghVersion ? '업데이트' : '설치') : '설치 · 업데이트';
+    renderRunButtons();
+}
+
+async function refreshStatus() {
+    if (state.statusBusy) { state.statusAgain = true; return; }
+    state.statusBusy = true;
+    renderStatus();
+    var r = await api('/api/status');
+    state.statusBusy = false;
+    state.statusAt = Date.now();
+    state.status = r.ok ? r.data : null;
+    state.statusFailed = r.ok ? '' : apiText(r.err);
+    renderStatus();
+    if (state.statusAgain) { state.statusAgain = false; refreshStatus(); return; }
+    // Logged in meanwhile (in a black window): read the list that failed once more.
+    if (state.screen === 'repo' && state.reposFailed && r.ok && r.data.loggedIn) { loadRepos(); }
+}
+
+// ---- screens ---------------------------------------------------------------------------------
+function go(name, tab) {
+    if (tab) { state.tab = tab; }
+    state.screen = name;
+    hideMessage();
+    document.querySelectorAll('section[data-screen]').forEach(function (section) {
+        section.hidden = section.getAttribute('data-screen') !== name;
+    });
+    window.scrollTo(0, 0);
+    if (name === 'repo') {
+        renderTabs();
+        if (!state.repos) { loadRepos(); } else { loadItems(); }
+    }
+    if (name === 'diagnose') { runDiagnose(); }
+    if (name === 'uninstall') { loadUninstallInfo(); }
+}
+
+async function openMenu(button) {
+    var s = state.status;
+    var missing = s && !s.ghVersion;
+    if (button.id === 'startBtn' && missing) { go('install'); return; }
+    var body = { menu: button.getAttribute('data-menu') };
+    if (button.hasAttribute('data-withrepo')) { body.repo = currentRepo(); }
+    var r = await api('/api/menu', body);
+    if (!r.ok) { say(apiText(r.err), true); return; }
+    say('검은 창을 열었습니다. 창이 안 보이면 화면 아래 작업 표시줄을 확인하세요.' +
+        (missing ? ' GitHub CLI 가 없으면 그 창에 설치 안내가 나옵니다. 먼저 "설치 · 업데이트" 를 해 주세요.' : ''));
+}
+
+// ---- repository ------------------------------------------------------------------------------
+function currentRepo() { return $('repoInput').value.trim() || $('repoSelect').value; }
+
+function setOptions(pairs) {
+    fill($('repoSelect'), pairs.map(function (pair) {
+        var option = el('option', '', pair[1]);
+        option.value = pair[0];
+        return option;
+    }));
+}
+
+function itemsNote(nodes) {
+    var note = $('itemsNote');
+    fill(note, nodes);
+    note.hidden = !nodes;
+}
+
+function renderTabs() {
+    var names = { pr: '풀 리퀘스트', issue: '이슈', release: '릴리스', run: 'Actions' };
+    document.querySelectorAll('[role="tab"]').forEach(function (button) {
+        var tab = button.getAttribute('data-tab');
+        var count = state.counts[tab];
+        button.textContent = names[tab] + (count === undefined ? '' : ' ' + count);
+        button.setAttribute('aria-selected', String(tab === state.tab));
+    });
+}
+
+async function loadRepos() {
+    if (state.reposBusy) { return; }
+    state.reposBusy = true;
+    state.repos = null;
+    state.reposFailed = false;
+    setOptions([['', '저장소 목록을 불러오는 중...']]);
+    fill($('repoMsg'), []);
+    $('loginNote').hidden = true;
+    $('repoReload').disabled = true;
+    loadItems();
+    var r = await api('/api/repos');
+    state.reposBusy = false;
+    $('repoReload').disabled = false;
+    var p = problem(r);
+    if (p) {
+        state.reposFailed = true;
+        setOptions([['', '목록을 불러오지 못했습니다']]);
+        fill($('repoMsg'), problemNodes(p));
+    } else {
+        state.repos = list(r.data.repos);
+        setOptions(state.repos.length
+            ? state.repos.map(function (name) { return [name, name]; })
+            : [['', '내 저장소가 없습니다']]);
+    }
+    var s = state.status;
+    $('loginNote').hidden = !(p && p.id !== 'gh_missing' && (p.id === 'not_logged_in' || (s && s.net && !s.loggedIn)));
+    loadItems();
+}
+
+function ago(when) {
+    var time = Date.parse(when);
+    if (!(time > 0)) { return ''; }
+    var days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(time).setHours(0, 0, 0, 0)) / 86400000);
+    if (days <= 0) { return '오늘'; }
+    if (days === 1) { return '어제'; }
+    if (days < 30) { return days + '일 전'; }
+    if (days < 365) { return Math.floor(days / 30) + '개월 전'; }
+    return Math.floor(days / 365) + '년 전';
+}
+
+async function openLink(address) {
+    var r = await api('/api/open', { url: address });
+    if (r.ok) { say('브라우저에서 열었습니다.'); } else { say(apiText(r.err), true); }
+}
+
+function itemRow(tab, item) {
+    var row = el('div', 'item');
+    if (tab !== 'run') { row.appendChild(el('em', '', tab === 'release' ? item.id : '#' + item.id)); }
+    var body = el('div', 'body');
+    var what = tab === 'run' && item.state === 'closed' ? '중단·건너뜀' : STATE_TEXT[item.state];
+    body.appendChild(el('b', '', item.title || '(제목 없음)'));
+    body.appendChild(el('span', 'meta', [what, ago(item.when)].filter(Boolean).join(' · ')));
+    row.appendChild(body);
+    if (item.url) {
+        var button = el('button', 'btn ghost', '브라우저에서 보기');
+        button.addEventListener('click', function (event) { if (event.detail < 2) { openLink(item.url); } });
+        row.appendChild(button);
+    }
+    return row;
+}
+
+async function loadItems() {
+    var repo = currentRepo();
+    var tab = state.tab;
+    var seq = ++state.seq;
+    if (state.countsRepo !== repo) { state.counts = {}; state.countsRepo = repo; }
+    renderTabs();
+    fill($('items'), []);
+    $('items').hidden = true;
+    if (!repo) {
+        itemsNote(state.reposBusy ? [el('p', 'meta', '저장소 목록을 불러오는 중...')]
+            : [el('p', 'meta', '저장소를 고르거나 owner/repo 를 입력하고 "보기" 를 눌러 주세요.')]);
+        return;
+    }
+    itemsNote([el('p', 'meta', '목록을 불러오는 중...')]);
+    var r = await api('/api/items?repo=' + encodeURIComponent(repo) + '&tab=' + tab);
+    if (seq !== state.seq) { return; }    // another repository or tab was chosen meanwhile
+    var p = problem(r);
+    if (p) { itemsNote(problemNodes(p)); return; }
+    var items = list(r.data.items);
+    state.counts[tab] = items.length;
+    renderTabs();
+    if (!items.length) { itemsNote([el('p', 'meta', EMPTY_TEXT[tab])]); return; }
+    itemsNote(null);
+    fill($('items'), items.map(function (item) { return itemRow(tab, item); }));
+    $('items').hidden = false;
+}
+
+// ---- diagnosis -------------------------------------------------------------------------------
+function diagRow(kind, name, message, action) {
+    var row = el('div', 'item');
+    row.appendChild(el('span', 'mark ' + kind, kind === 'bad' ? '문제' : kind === 'warn' ? '주의' : '정상'));
+    var body = el('div', 'body');
+    body.appendChild(el('b', '', name));
+    body.appendChild(el('span', 'meta', message));
+    row.appendChild(body);
+    if (action) {
+        var button = el('button', 'btn ghost', action.text);
+        button.setAttribute(action.key, action.value);
+        row.appendChild(button);
+    }
+    return row;
+}
+
+function diagRows(items) {
+    var by = {};
+    items.forEach(function (item) { by[item.id] = item; });
+    var net = by.net && by.net.ok;
+    var install = { text: '설치 · 업데이트', key: 'data-go', value: 'install' };
+    var login = { text: '로그인 관리 열기', key: 'data-menu', value: '1' };
+    var rows = [];
+
+    var gh = by.gh || {};
+    if (gh.ok) { rows.push(diagRow('ok', 'GitHub CLI', '버전 ' + gh.detail + ' 이 설치돼 있습니다.')); }
+    else if (gh.detail === 'broken') { rows.push(diagRow('bad', 'GitHub CLI', '설치돼 있지만 실행되지 않습니다. 다시 설치해 주세요.', install)); }
+    else { rows.push(diagRow('bad', 'GitHub CLI', '설치돼 있지 않습니다. 설치해 주세요.', install)); }
+
+    var git = by.git || {};
+    if (git.ok) { rows.push(diagRow('ok', 'Git', '버전 ' + git.detail + ' 이 설치돼 있습니다.')); }
+    else { rows.push(diagRow('warn', 'Git', (git.detail === 'broken' ? '실행되지 않습니다. ' : '설치돼 있지 않습니다. ') + '저장소를 내 PC 로 받으려면 필요합니다. git-scm.com 에서 받아 설치하세요.')); }
+
+    if (net) { rows.push(diagRow('ok', '인터넷', 'github.com 에 연결됩니다.')); }
+    else { rows.push(diagRow('bad', '인터넷', 'github.com 에 연결되지 않습니다. 와이파이나 랜선을 확인하세요. 회사 인터넷이면 방화벽일 수 있습니다.')); }
+
+    var auth = by.auth || {};
+    if (auth.ok) { rows.push(diagRow('ok', '로그인', auth.detail ? '계정 ' + auth.detail + ' 으로 로그인돼 있습니다.' : '로그인돼 있습니다.')); }
+    else if (!net) { rows.push(diagRow('warn', '로그인', '인터넷이 안 돼서 로그인 상태를 확인할 수 없습니다. 연결한 뒤 "다시 점검" 을 눌러 주세요.')); }
+    else if (auth.detail === 'gh_missing') { rows.push(diagRow('warn', '로그인', 'GitHub CLI 를 설치한 뒤에 확인할 수 있습니다.')); }
+    else if (auth.detail) { rows.push(diagRow('warn', '로그인', GH_TEXT[auth.detail] || GH_TEXT.gh_failed)); }
+    else { rows.push(diagRow('bad', '로그인', '로그인돼 있지 않습니다. 로그인해 주세요.', login)); }
+
+    if (net && auth.hasStale) {
+        var names = list(auth.stale).filter(Boolean);
+        rows.push(diagRow('warn', '다른 계정', '로그인이 만료된 계정이 있습니다' + (names.length ? ' (' + names.join(', ') + ')' : '') + '. 다시 로그인하세요.', login));
+    }
+    return rows;
+}
+
+async function runDiagnose() {
+    if (state.diagBusy) { return; }
+    state.diagBusy = true;
+    $('diagBtn').disabled = true;
+    $('saveMsg').textContent = '';
+    fill($('diagList'), el('p', 'meta pad', '점검하는 중... 인터넷이 느리면 1분 넘게 걸릴 수 있습니다.'));
+    var r = await api('/api/diagnose');
+    state.diagBusy = false;
+    $('diagBtn').disabled = false;
+    if (r.ok) { fill($('diagList'), diagRows(list(r.data.items))); }
+    else { fill($('diagList'), el('p', 'err pad', '점검하지 못했습니다. ' + apiText(r.err))); }
+}
+
+async function saveLog() {
+    $('saveBtn').disabled = true;
+    $('saveMsg').textContent = '저장하는 중...';
+    var r = await api('/api/savelog', {});
+    $('saveBtn').disabled = false;
+    var p = problem(r);
+    if (p) { fill($('saveMsg'), problemNodes(p)); }
+    else { fill($('saveMsg'), el('p', '', '저장했습니다: ' + r.data.path)); }
+}
+
+// ---- uninstall -------------------------------------------------------------------------------
+async function loadUninstallInfo() {
+    var seq = ++state.infoSeq;
+    state.info = null;
+    renderRunButtons();
+    fill($('dirList'), el('li', 'meta', '확인하는 중...'));
+    $('extraBox').hidden = true;
+    fill($('uninstallState'), []);
+    var r = await api('/api/uninstall-info');
+    if (seq !== state.infoSeq) { return; }
+    if (!r.ok) {
+        fill($('dirList'), el('li', 'err', '확인하지 못했습니다.'));
+        var retry = el('button', 'btn ghost', '다시 확인');
+        retry.setAttribute('data-go', 'uninstall');
+        fill($('uninstallState'), [el('p', 'err', apiText(r.err)), retry]);
+        return;
+    }
+    state.info = r.data;
+    var dirs = list(r.data.dirs), extra = list(r.data.extraDirs);
+    var row = function (dir) { var li = el('li'); li.appendChild(el('code', '', dir)); return li; };
+    fill($('dirList'), dirs.length ? dirs.map(row) : el('li', '', '지울 설정 폴더가 없습니다.'));
+    fill($('extraList'), extra.map(row));
+    $('extraBox').hidden = !extra.length;
+    if (!r.data.installed) {
+        fill($('uninstallState'), el('p', 'note', 'GitHub CLI 가 설치돼 있지 않아 제거할 것이 없습니다.' +
+            (dirs.length ? ' 위에 보이는 폴더는 남아 있습니다. 지우려면 직접 삭제해 주세요.' : '')));
+    }
+    renderRunButtons();
+}
+
+// ---- install and uninstall -------------------------------------------------------------------
+function renderRunButtons() {
+    var held = !state.ready || state.running;
+    $('installBtn').disabled = held;
+    $('uninstallBtn').disabled = held || !state.info || !state.info.installed;
+}
+function setRunning(on) {
+    state.running = on;
+    renderRunButtons();
+}
+
+function showResult(act, kind, title, nodes) {
+    var box = $(act + 'Result');
+    box.className = 'result ' + kind;
+    fill(box, [el('b', '', title)].concat(nodes || []));
+    box.hidden = false;
+    // The buttons are near the bottom of a small window: show what happened without scrolling.
+    if (state.screen === act) { box.scrollIntoView({ block: 'nearest' }); }
+}
+function showProgress(act) {
+    showResult(act, '', act === 'install' ? '설치·업데이트 진행 중입니다...' : '제거 진행 중입니다...',
+        [el('p', '', 'Windows 허락 창이 뜨면 [예] 를 누르세요. 끝날 때까지 기다려 주세요.')]);
+}
+
+// The progress text without the marker lines the page reads itself.
+function showLog(act, text) {
+    var log = $(act + 'Log');
+    var shown = text.replace(/##STEP:[a-z]+:[a-z]+/g, '').split(/\r?\n/)
+        .map(function (line) { return line.replace(/\r+$/, ''); })
+        .map(function (line) { return line.slice(line.lastIndexOf('\r') + 1); })
+        .join('\n').replace(/\n{3,}/g, '\n\n').trim();
+    log.textContent = shown;
+    log.hidden = !shown;
+    log.scrollTop = log.scrollHeight;
+}
+
+function readSteps(text) {
+    var steps = {}, order = [], found, marker = /##STEP:([a-z]+):([a-z]+)/g;
+    while ((found = marker.exec(text))) {
+        var name = found[1];
+        if (!steps[name]) { order.push(name); }
+        if (steps[name] !== 'fail') { steps[name] = found[2]; }
+    }
+    return { by: steps, order: order, failed: order.some(function (name) { return steps[name] === 'fail'; }) };
+}
+
+// Success only with exit code 0, no failed step and the step that shows it happened.
+function judgeInstall(end, steps) {
+    var ok = end.rc === 0 && !steps.failed && steps.by.install === 'ok' && !!end.after;
+    if (!ok) {
+        return { kind: 'bad', title: '설치·업데이트에 실패했습니다.',
+            notes: ['아래 진행 내용을 확인하세요. Windows 허락 창에서 [예] 를 눌렀는지, 인터넷이 연결돼 있는지 확인하고 다시 눌러 주세요.'] };
+    }
+    var notes = [];
+    if (end.before === end.after) { notes.push('버전이 전과 같습니다. 새로 올릴 버전이 없었습니다.'); }
+    else if (end.before) { notes.push('이전 버전: ' + end.before); }
+    return { kind: 'good', title: '설치·업데이트를 마쳤습니다. 지금 버전: GitHub CLI ' + end.after, notes: notes };
+}
+
+function judgeUninstall(end, steps) {
+    var by = steps.by, notes = [], title, kind = 'bad';
+    var kept = state.info && list(state.info.extraDirs).length;
+    if (by.remove === 'ok' && end.rc === 0 && !steps.failed) {
+        kind = 'good';
+        title = '제거 완료';
+        notes.push('PC 를 다시 시작하거나 검은 창을 새로 열면 반영됩니다.');
+        if (by.backup === 'ok') { notes.push('설정 백업은 키트 폴더의 gh-config-backup 에 있습니다.'); }
+    } else if (by.remove === 'ok') {
+        title = 'GitHub CLI 는 지웠지만 확인할 것이 있습니다.';
+    } else if (end.rc === 4) {
+        title = '백업에 실패해 멈췄습니다. 아무것도 지우지 않았습니다.';
+    } else if (end.rc === 5) {
+        title = 'GitHub CLI 를 지우지 못했습니다.';
+    } else if (end.rc === 3) {
+        title = 'GitHub CLI 가 설치돼 있지 않아 지울 것이 없습니다.';
+    } else if (end.rc === 2) {
+        title = '제거가 취소됐습니다. 아무것도 지우지 않았습니다.';
+    } else {
+        title = '제거가 끝까지 진행되지 않았습니다. 아래 진행 내용을 확인하고 다시 눌러 주세요.';
+    }
+    if (by.backup === 'fail') { notes.push('키트 폴더에 파일을 쓸 수 있는지, 아래 진행 내용의 백업 위치를 확인하고 다시 눌러 주세요.'); }
+    if (by.logout === 'fail') { notes.push('로그아웃하지 못한 계정이 있습니다. 인터넷에서 github.com/settings/applications 에 들어가 GitHub CLI 승인을 해제해 주세요.'); }
+    if (by.remove === 'fail') { notes.push(by.logout ? '설정은 지우지 않았습니다. 로그아웃은 이미 했을 수 있습니다. 다시 눌러 Windows 허락 창에서 [예] 를 누르거나, Windows 설정 > 앱 > 설치된 앱 에서 GitHub CLI 를 제거하세요.' : '아무것도 로그아웃하거나 지우지 않았습니다. Windows 설정 > 앱 > 설치된 앱 에서 GitHub CLI 를 제거하세요.'); }
+    if (by['delete'] === 'fail') { notes.push('지우지 못한 폴더가 있습니다. 아래 진행 내용의 "삭제 실패" 폴더를 직접 지워 주세요.'); }
+    if (by.remove === 'ok' && kept) { notes.push('직접 지정한 설정 폴더는 남겨 두었습니다.'); }
+    return { kind: kind, title: title, notes: notes };
+}
+
+function finish(act, end, text) {
+    var steps = readSteps(text);
+    var verdict = act === 'install' ? judgeInstall(end, steps) : judgeUninstall(end, steps);
+    var nodes = [];
+    if (steps.order.length) {
+        var ul = el('ul');
+        steps.order.forEach(function (name) {
+            ul.appendChild(el('li', '', (STEP_NAME[name] || name) + ': ' + (STEP_STATE[steps.by[name]] || steps.by[name])));
+        });
+        nodes.push(ul);
+    }
+    verdict.notes.forEach(function (note) { nodes.push(el('p', '', note)); });
+    showResult(act, verdict.kind, verdict.title, nodes);
+    setRunning(false);
+    state.repos = null;    // logins may have changed
+    refreshStatus();
+    if (act === 'uninstall') { loadUninstallInfo(); }
+}
+
+async function follow(act) {
+    var from = 0, text = '', missed = 0;
+    for (;;) {
+        var r = await api('/api/log?from=' + from);
+        if (!r.ok) {
+            if (++missed >= 5 || r.err === 'auth') {
+                lost();
+                showResult(act, 'bad', '진행 상황을 확인할 수 없습니다.',
+                    [el('p', '', '작업은 계속되고 있을 수 있습니다. 잠시 뒤 bat 파일을 다시 더블클릭해 확인해 주세요.')]);
+                return;
+            }
+            await sleep(1000);
+            continue;
+        }
+        missed = 0;
+        from = r.data.off;
+        if (r.data.text) {
+            text += r.data.text;
+            showLog(act, text);
+        }
+        // After the end, keep reading until there is nothing left.
+        if (!r.data.running && !r.data.text) { finish(act, r.data, text); return; }
+        if (r.data.running) { await sleep(700); }
+    }
+}
+
+async function startRun(act) {
+    if (!state.ready || state.running) { return; }
+    setRunning(true);
+    hideMessage();
+    showLog(act, '');
+    showProgress(act);
+    var r = await api('/api/run', act === 'install' ? { act: 'install' } : { act: 'uninstall', confirm: 'YES', backup: true });
+    if (!r.ok) {
+        setRunning(false);
+        showResult(act, 'bad', '시작하지 못했습니다.', [el('p', '', apiText(r.err))]);
+        say(apiText(r.err), true);
+        return;
+    }
+    follow(act);
+}
+
+// A reload during a run: pick the progress up again.
+async function resume() {
+    var r = await api('/api/log?from=0');
+    var act = r.ok && r.data.running ? r.data.act : '';
+    state.ready = true;
+    if (act === 'install' || act === 'uninstall') {
+        if (state.screen !== act) { go(act); }
+        setRunning(true);
+        showProgress(act);
+        follow(act);
+    } else {
+        renderRunButtons();
+    }
+}
+
+// ---- the window itself -----------------------------------------------------------------------
+var missedPings = 0;
+function lost() { $('lost').hidden = false; }
+async function ping() {
+    var r = await api('/api/ping');
+    if (r.ok) {
+        missedPings = 0;
+        $('lost').hidden = true;
+    } else if (r.err === 'auth' || ++missedPings >= 2) {
+        lost();
+    }
+}
+
+document.addEventListener('click', function (event) {
+    var button = event.target.closest('button');
+    // The second click of a double click must not open a second black window.
+    if (!button || button.disabled) { return; }
+    if (button.hasAttribute('data-go')) { go(button.getAttribute('data-go'), button.getAttribute('data-tab')); }
+    else if (button.hasAttribute('data-menu')) { if (event.detail < 2) { openMenu(button); } }
+    else if (button.hasAttribute('data-tab')) {
+        state.tab = button.getAttribute('data-tab');
+        loadItems();
+    }
+});
+$('msgClose').addEventListener('click', hideMessage);
+$('bigBtn').addEventListener('click', function () {
+    var on = document.documentElement.classList.toggle('big');
+    $('bigBtn').setAttribute('aria-pressed', String(on));
+});
+$('helpBtn').addEventListener('click', function () {
+    $('help').hidden = !$('help').hidden;
+    $('helpBtn').setAttribute('aria-expanded', String(!$('help').hidden));
+    window.scrollTo(0, 0);
+});
+$('refreshBtn').addEventListener('click', refreshStatus);
+// a held Enter key must not press the focused button again and again (one black window each time)
+document.addEventListener('keydown', function (event) { if (event.repeat && event.key === 'Enter') { event.preventDefault(); } });
+$('installBtn').addEventListener('click', function (event) { if (event.detail < 2) { startRun('install'); } });
+$('uninstallBtn').addEventListener('click', function (event) { if (event.detail < 2) { startRun('uninstall'); } });
+$('diagBtn').addEventListener('click', runDiagnose);
+$('saveBtn').addEventListener('click', saveLog);
+$('repoSelect').addEventListener('change', function () {
+    $('repoInput').value = '';
+    loadItems();
+});
+$('repoGo').addEventListener('click', loadItems);
+$('repoInput').addEventListener('keydown', function (event) { if (event.key === 'Enter' && !event.isComposing) { loadItems(); } });
+$('repoReload').addEventListener('click', loadRepos);
+// Back from a black window (a login, say). Not during a run: gh must not be busy while it is removed.
+window.addEventListener('focus', function () { if (!state.running && Date.now() - state.statusAt > 5000) { refreshStatus(); } });
+window.addEventListener('pagehide', function () { navigator.sendBeacon('/api/bye?k=' + token); });
+
+var start = document.body.getAttribute('data-start');
+ping();
+setInterval(ping, 5000);
+go(start === 'install' || start === 'uninstall' ? start : 'home');
+refreshStatus();
+resume();
+})();
+</script>
+</body>
+</html>
