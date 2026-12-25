@@ -275,3 +275,35 @@ $r = Invoke-Bat $sb 'UNINSTALL.bat' '--gui YES backup' @{} ''
 Assert-Equal $r.code 0 'only hosts.yml: exit ok'
 Assert-Equal (Get-Steps $r) 'backup:ok logout:skip remove:ok delete:ok' 'only hosts.yml: backup is not a failure'
 Assert-True (-not (Get-Backup $sb 'hosts.yml')) 'only hosts.yml: not copied'
+
+# ---- nothing here can remove gh: stop before anything is logged out or deleted ------------
+# No winget and no scoop (an .msi install on such a PC), or an .msi copy with only scoop beside it.
+foreach ($case in 'nothing', 'msi copy, scoop only') {
+    $sb = New-Sandbox
+    Remove-Item -LiteralPath "$($sb.Bin)\winget.exe"
+    if ($case -ne 'nothing') {
+        [IO.File]::WriteAllText("$($sb.Bin)\scoop.cmd", "@echo scoop called>>`"$($sb.FakeLog)`"`r`n")
+        $pf = Join-Path $sb.Root 'pf\GitHub CLI'
+        New-Item -ItemType Directory -Path $pf -Force | Out-Null
+        Copy-Item -LiteralPath "$($sb.Bin)\gh.exe" -Destination $pf
+    }
+    $r = Invoke-Bat $sb 'UNINSTALL.bat' '--gui YES backup' @{ FAKE_ACCOUNTS=$two } ''
+    Assert-Equal $r.code 5 "no remover ($case): exit 5"
+    Assert-Equal (Get-Steps $r) 'remove:fail delete:skip' "no remover ($case): step markers"
+    $log = if (Test-Path -LiteralPath $sb.FakeLog) { Get-Log $sb } else { '' }
+    Assert-True (-not ($log -match 'auth logout|scoop called')) "no remover ($case): nothing is logged out or removed"
+    Assert-True (Test-Path -LiteralPath (Join-Path $sb.AppData 'GitHub CLI')) "no remover ($case): settings kept"
+}
+
+# winget installed, but its folder is missing from PATH (seen on a real PC): it is still used
+$sb = New-Sandbox
+$apps = Join-Path $sb.LocalAppData 'Microsoft\WindowsApps'
+New-Item -ItemType Directory -Path $apps -Force | Out-Null
+Move-Item -LiteralPath "$($sb.Bin)\winget.exe" -Destination $apps
+$r = Invoke-Bat $sb 'UNINSTALL.bat' '--gui YES backup' @{ FAKE_ACCOUNTS=$two } ''
+Assert-True ((Get-Log $sb) -match 'winget uninstall') 'winget outside PATH is found and used'
+
+# the black window lists the logins also when one of them is broken (gh prints that to stderr)
+$sb = New-Sandbox
+$r = Invoke-Bat $sb 'UNINSTALL.bat' '--classic' @{ FAKE_ACCOUNTS=$two } 'n'
+Assert-True ($r.out.Contains('account alice') -and $r.out.Contains('account bob')) 'login status is shown before removing'

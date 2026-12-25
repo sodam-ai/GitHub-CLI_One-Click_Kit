@@ -22,9 +22,11 @@ set "SCRIPT_DIR=%~dp0"
 set "SCRIPT_DIR=%SCRIPT_DIR:~0,-1%"
 REM 인자 없이 열면 대시보드 창을 띄웁니다. 못 띄우면 이 창에서 그대로 이어 갑니다.
 REM 지연 확장을 켜기 전이라 폴더 이름의 ! 가 남아 있습니다.
-if "%~1"=="" if exist "%~dp0tools\dashboard\open.bat" ( call "%~dp0tools\dashboard\open.bat" uninstall && exit /b 0 )
+if "%~1"=="" if exist "%~dp0tools\dashboard\open.bat" ( call "%%~dp0tools\dashboard\open.bat" uninstall && exit /b 0 )
 if "%~1"=="" if not exist "%~dp0tools\dashboard\open.bat" echo   [안내] 대시보드 파일이 없어 검은 창 방식으로 엽니다.
 setlocal EnableDelayedExpansion
+REM winget 이 설치돼 있어도 그 폴더가 PATH 에 없는 PC 가 있습니다.
+if defined LOCALAPPDATA where winget >nul 2>&1 || if exist "!LOCALAPPDATA!\Microsoft\WindowsApps\winget.exe" set "PATH=!PATH!;!LOCALAPPDATA!\Microsoft\WindowsApps"
 title GitHub CLI - 제거 도구
 cd /d "!SCRIPT_DIR!"
 
@@ -65,7 +67,7 @@ echo.
 if defined GUI goto :CHECK_CONFIRM
 
 echo   --- 현재 로그인 상태 ---
-call gh auth status 2>nul
+call gh auth status 2>&1
 echo.
 
 REM === 최종 확인 ===
@@ -94,6 +96,16 @@ pause
 exit /b 0
 
 :CONFIRMED
+REM === 지울 수 있는 도구가 없으면 로그아웃도 하지 않고 멈춥니다 ===
+where winget >nul 2>&1
+if not errorlevel 1 goto :CAN_REMOVE
+REM scoop 은 자기가 설치한 gh 만 지웁니다. 설치 파일[.msi]로 깐 gh 는 못 지웁니다.
+if exist "!ProgramFiles!\GitHub CLI\gh.exe" goto :NO_REMOVER
+if exist "!ProgramFiles(x86)!\GitHub CLI\gh.exe" goto :NO_REMOVER
+where scoop >nul 2>&1
+if errorlevel 1 goto :NO_REMOVER
+:CAN_REMOVE
+
 REM === 백업 - 실패하면 아무것도 지우지 않고 멈춥니다 ===
 if "!DO_BACKUP!"=="0" goto :BACKUP_SKIP
 echo.
@@ -230,6 +242,20 @@ echo.
 if not defined GUI pause
 exit /b 4
 
+:NO_REMOVER
+call :STEP remove fail
+call :STEP delete skip
+echo.
+echo ============================================
+echo   [안내] 이 도구로는 GitHub CLI 를 제거할 수 없습니다.
+echo ============================================
+echo   winget 이 없고, scoop 으로는 설치 파일로 깐 것을 지울 수 없습니다.
+echo   아무것도 로그아웃하거나 지우지 않았습니다.
+echo   Windows 설정 - 앱 - 설치된 앱 - GitHub CLI 에서 제거하세요.
+echo ============================================
+echo.
+if not defined GUI pause
+exit /b 5
 REM ============================================
 REM   아래는 위에서 call 로 부르는 부분입니다.
 REM ============================================

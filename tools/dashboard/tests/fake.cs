@@ -34,6 +34,8 @@ public static class Fake
         string repo = Environment.GetEnvironmentVariable("GH_REPO");
         string tag = string.IsNullOrEmpty(repo) ? "" : " [" + repo + "]";
         Log(name + (name == "gh" ? tag : "") + " " + string.Join(" ", args));
+        // Where one argument ends and the next begins.
+        if (Flag("FAKE_LOG_ARGS")) Log("ARGS" + (args.Length > 0 ? "<" + string.Join("><", args) + ">" : ""));
 
         if (name == "gh") return Gh(args);
         if (name == "winget") return Winget(args);
@@ -415,19 +417,23 @@ public static class Fake
         }
         bool activeOnly = Has(args, "--active", "-a");
         int code = 0;
+        // Like the real gh: when any login is broken, the whole list goes to stderr.
+        TextWriter screen = Console.Out;
+        foreach (Account a in accounts)
+            if ((!activeOnly || a.Active) && a.State != "success") screen = Console.Error;
         foreach (Account a in accounts)
         {
             if (activeOnly && !a.Active) continue;
-            Console.WriteLine(a.Host);
+            screen.WriteLine(a.Host);
             if (a.State == "success")
-                Console.WriteLine("  Logged in to " + a.Host + " account " + a.Login + " (keyring)");
+                screen.WriteLine("  Logged in to " + a.Host + " account " + a.Login + " (keyring)");
             else
             {
-                Console.WriteLine("  Failed to log in to " + a.Host + " account " + a.Login + " (keyring)");
+                screen.WriteLine("  Failed to log in to " + a.Host + " account " + a.Login + " (keyring)");
                 code = 1;
             }
-            Console.WriteLine("  - Active account: " + (a.Active ? "true" : "false"));
-            Console.WriteLine("  - Token: gho_fake");
+            screen.WriteLine("  - Active account: " + (a.Active ? "true" : "false"));
+            screen.WriteLine("  - Token: gho_fake");
         }
         return code;
     }

@@ -70,7 +70,7 @@ foreach ($case in @(@('RUN.bat', "0`r`n"), @('INSTALL.bat', "n0`r`n"), @('UNINST
 }
 
 # ---- the server starts: the bat ends at once ---------------------------------------------
-foreach ($folder in $null, 'x!y! & (kit)') {
+foreach ($folder in $null, 'x!y! & (kit)', '100% kit') {
     $sb = New-Sandbox
     if ($folder) {
         $kit = Join-Path $sb.Root $folder
@@ -154,6 +154,6 @@ Assert-True (@([IO.File]::ReadAllBytes((Join-Path $KitRoot 'tools\dashboard\dash
 foreach ($pair in $bats) {
     $name = $pair[0]
     $lines = [IO.File]::ReadAllText((Join-Path $KitRoot $name))
-    $launch = $lines.IndexOf('call "%~dp0tools\dashboard\open.bat"')
+    $launch = $lines.IndexOf('call "%%~dp0tools\dashboard\open.bat"')
     Assert-True ($launch -gt 0 -and $launch -lt $lines.IndexOf('setlocal EnableDelayedExpansion')) "$name`: opens the window while a ! in the path is still safe"
 }

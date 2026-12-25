@@ -263,6 +263,37 @@ do { Start-Sleep -Milliseconds 200; $log = (Get-Api $s '/api/log?from=0').body }
 Assert-True ($log.rc -eq 0 -and $log.after -eq '2.99.0') 'install: exit code and gh version after'
 Stop-TestServer $s
 
+# A kit folder with ^ or %: "call" reads its argument twice, so the server must not put the
+# folder into the command line. The run, and the recorded black-window command run for real.
+foreach ($name in 'a^b', '100% kit') {
+    $sb = New-Sandbox
+    $kit = Join-Path $sb.Root $name
+    Copy-Item -LiteralPath $sb.Kit -Destination $kit -Recurse
+    $box = $sb.PSObject.Copy()
+    $box.Kit = $kit
+    $s = Start-TestServer $box 'install' @{}
+    Assert-Equal (Post $s '/api/run' @{act='install'}).code 200 "$name`: run starts"
+    Assert-True (Wait-Log $s '##STEP:install:ok') "$name`: run finishes"
+    $until = (Get-Date).AddSeconds(20)
+    do { Start-Sleep -Milliseconds 200; $log = (Get-Api $s '/api/log?from=0').body } while ($log.running -and (Get-Date) -lt $until)
+    Assert-Equal $log.rc 0 "$name`: exit code of the run"
+    Post $s '/api/menu' @{menu='1'} | Out-Null
+    $recorded = [IO.File]::ReadAllLines("$($s.dir)\lastopen.txt")[1].Substring(4)
+    [IO.File]::WriteAllText("$kit\RUN.bat", "@echo off`r`necho stub ran %*`r`nexit /b 0`r`n", (New-Object Text.ASCIIEncoding))
+    $psi = New-Object Diagnostics.ProcessStartInfo
+    $psi.FileName = $env:ComSpec
+    $psi.Arguments = $recorded
+    $psi.WorkingDirectory = $kit
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    $psi.RedirectStandardOutput = $true
+    $p = [Diagnostics.Process]::Start($psi)
+    $said = $p.StandardOutput.ReadToEnd()
+    [void]$p.WaitForExit(20000)
+    Assert-True ($said.Contains('stub ran --menu 1')) "$name`: the black window reaches RUN.bat"
+    Stop-TestServer $s
+}
+
 # A failing bat: its exit code comes through "call".
 $sb = New-Sandbox
 $s = Start-TestServer $sb 'home' @{ FAKE_WINGET_FAIL='1' }

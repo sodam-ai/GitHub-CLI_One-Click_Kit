@@ -42,3 +42,11 @@ Assert-True ($h.Contains("{ act: 'uninstall', confirm: 'YES', backup: true }")) 
 Assert-True ($h.Contains('hosts.yml')) 'the backup notice names the login file'
 # the second click of a double-click on a home card lands on the new screen; it must not start a run
 foreach ($run in 'install','uninstall') { Assert-True ($h.Contains("`$('${run}Btn').addEventListener('click', function (event) { if (event.detail < 2) { startRun('$run'); } });")) "a double-click cannot start $run by accident" }
+
+# narrow windows and keyboard use (found by the headless browser check)
+Assert-True ($h.Contains('.item .body{flex:1 1 12em')) 'list titles keep a readable width in a narrow window'
+Assert-True ($h.Contains('#saveMsg{overflow-wrap:anywhere}')) 'a long log path wraps'
+Assert-True ($h.Contains('maxlength="200"')) 'the repository box has a length limit'
+Assert-True ($h.Contains("p.id !== 'gh_missing' &&")) 'no login note when gh is not installed'
+Assert-True ($h.Contains("event.repeat && event.key === 'Enter'")) 'a held Enter does not repeat a button'
+Assert-True ($h.Contains('.msg .btn{flex:none;white-space:nowrap}')) 'the close button of the message bar stays on one line'

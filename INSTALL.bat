@@ -23,9 +23,11 @@ set "SCRIPT_DIR=%~dp0"
 set "SCRIPT_DIR=%SCRIPT_DIR:~0,-1%"
 REM 인자 없이 열면 대시보드 창을 띄웁니다. 못 띄우면 이 창에서 그대로 이어 갑니다.
 REM 지연 확장을 켜기 전이라 폴더 이름의 ! 가 남아 있습니다.
-if "%~1"=="" if exist "%~dp0tools\dashboard\open.bat" ( call "%~dp0tools\dashboard\open.bat" install && exit /b 0 )
+if "%~1"=="" if exist "%~dp0tools\dashboard\open.bat" ( call "%%~dp0tools\dashboard\open.bat" install && exit /b 0 )
 if "%~1"=="" if not exist "%~dp0tools\dashboard\open.bat" echo   [안내] 대시보드 파일이 없어 검은 창 방식으로 엽니다.
 setlocal EnableDelayedExpansion
+REM winget 이 설치돼 있어도 그 폴더가 PATH 에 없는 PC 가 있습니다.
+if defined LOCALAPPDATA where winget >nul 2>&1 || if exist "!LOCALAPPDATA!\Microsoft\WindowsApps\winget.exe" set "PATH=!PATH!;!LOCALAPPDATA!\Microsoft\WindowsApps"
 title GitHub CLI - 설치 도구
 
 REM === 실행 방식 ===
@@ -152,12 +154,12 @@ set "INSTALL_OK=0"
 
 if "!INSTALL_METHOD!"=="winget" (
     call winget install --id GitHub.cli --source winget --accept-source-agreements --accept-package-agreements
-    if not errorlevel 1 set "INSTALL_OK=1"
+    if "!errorlevel!"=="0" set "INSTALL_OK=1"
 )
 
 if "!INSTALL_METHOD!"=="scoop" (
     call scoop install gh
-    if not errorlevel 1 set "INSTALL_OK=1"
+    if "!errorlevel!"=="0" set "INSTALL_OK=1"
 )
 
 if "!INSTALL_OK!"=="0" (
@@ -205,6 +207,21 @@ if "!GH_FOUND!"=="1" (
 ) else (
     echo       [주의] 현재 창에서는 gh 를 찾지 못했습니다.
     echo       터미널이나 PC 를 다시 시작하면 PATH 가 적용됩니다.
+)
+
+REM gh 를 어디에서도 찾지 못했으면 완료라고 하지 않습니다.
+if "!GH_FOUND!"=="0" (
+    echo.
+    echo ============================================
+    echo   설치를 확인하지 못했습니다
+    echo ============================================
+    echo   PC 를 다시 시작한 뒤 RUN.bat 을 실행해 보세요.
+    echo   그래도 안 되면 INSTALL.bat 을 다시 실행하세요.
+    echo ============================================
+    echo.
+    pause
+    endlocal
+    exit /b 3
 )
 
 echo.

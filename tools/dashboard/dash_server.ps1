@@ -160,8 +160,9 @@ function Start-Run([string]$act, [string]$bat, [string]$arguments) {
     $script:logFile = Join-Path $dir "run-$($script:runSeq).log"
     $start = New-Object Diagnostics.ProcessStartInfo
     $start.FileName = $cmd
-    # "call", or an "exit /b N" inside a block of the bat would end as 0.
-    $start.Arguments = "/d /c call `"$kit\$bat`" $arguments >`"$($script:logFile)`" 2>&1"
+    # "call exit", or an "exit /b N" inside a block of the bat would end as 0. The bat itself is not
+    # "call"ed: call reads the path twice and breaks a folder name with ^ or %.
+    $start.Arguments = "/d /s /c `"`"$kit\$bat`" $arguments >`"$($script:logFile)`" 2>&1 & call exit %^errorlevel%`""
     $start.WorkingDirectory = [Environment]::SystemDirectory
     $start.UseShellExecute = $false
     $start.CreateNoWindow = $true
@@ -205,7 +206,8 @@ function Read-Log([long]$from) {
 function Open-Menu([int]$number, [string]$repo) {
     # GH_PROMPT_DISABLED is set here for a moment whenever gh is asked: the window must not get it,
     # or gh would refuse to ask its questions.
-    $arguments = "/d /s /c `"set `"GH_PROMPT_DISABLED=`"& call `"$kit\RUN.bat`" --menu $number`""
+    # No "call" (see Start-Run).
+    $arguments = "/d /s /c `"set `"GH_PROMPT_DISABLED=`"& `"$kit\RUN.bat`" --menu $number`""
     $old = $env:GH_REPO
     try {
         if ($repo) { $env:GH_REPO = $repo }

@@ -20,9 +20,11 @@ REM expansion, which would eat a ! in the path.
 cd /d "%~dp0"
 REM 인자 없이 열면 대시보드 창을 띄웁니다. 못 띄우면 이 창에서 그대로 이어 갑니다.
 REM 지연 확장을 켜기 전이라 폴더 이름의 ! 가 남아 있습니다.
-if "%~1"=="" if exist "%~dp0tools\dashboard\open.bat" ( call "%~dp0tools\dashboard\open.bat" home && exit /b 0 )
+if "%~1"=="" if exist "%~dp0tools\dashboard\open.bat" ( call "%%~dp0tools\dashboard\open.bat" home && exit /b 0 )
 if "%~1"=="" if not exist "%~dp0tools\dashboard\open.bat" echo   [안내] 대시보드 파일이 없어 검은 창 방식으로 엽니다.
 setlocal EnableDelayedExpansion
+REM winget 이 설치돼 있어도 그 폴더가 PATH 에 없는 PC 가 있습니다.
+if defined LOCALAPPDATA where winget >nul 2>&1 || if exist "!LOCALAPPDATA!\Microsoft\WindowsApps\winget.exe" set "PATH=!PATH!;!LOCALAPPDATA!\Microsoft\WindowsApps"
 title GitHub CLI - 제어판
 
 set "SCRIPT_DIR=%~dp0"
@@ -188,7 +190,7 @@ if "!CH!"=="2" (
     echo.
     echo   토큰 발급 주소: https://github.com/settings/tokens
     echo.
-    call gh auth login
+    gh auth login
     call :CHECK_AUTH
     echo.
     goto :AUTH_MENU
@@ -197,27 +199,27 @@ if "!CH!"=="3" (
     echo.
     set "GHE="
     set /p "GHE=  Enterprise 호스트 이름 입력: "
-    if not "!GHE!"=="" call gh auth login --hostname "!GHE!"
+    if not "!GHE!"=="" gh auth login --hostname "!GHE!"
     call :CHECK_AUTH
     echo.
     goto :AUTH_MENU
 )
 if "!CH!"=="4" (
     echo.
-    call gh auth status
+    gh auth status
     echo.
     goto :AUTH_MENU
 )
 if "!CH!"=="5" (
     echo.
-    call gh auth logout
+    gh auth logout
     call :CHECK_AUTH
     echo.
     goto :AUTH_MENU
 )
 if "!CH!"=="6" (
     echo.
-    call gh auth token
+    gh auth token
     echo.
     REM 토큰은 비밀이라 화면에 남기지 않습니다. 키 하나를 기다렸다가 지웁니다.
     echo   [주의] 토큰이 보이면 남에게 알려 주지 마세요. 아무 키나 누르면 화면을 지웁니다.
@@ -227,14 +229,14 @@ if "!CH!"=="6" (
 )
 if "!CH!"=="7" (
     echo.
-    call gh auth refresh
+    gh auth refresh
     call :CHECK_AUTH
     echo.
     goto :AUTH_MENU
 )
 if "!CH!"=="8" (
     echo.
-    call gh auth switch
+    gh auth switch
     call :CHECK_AUTH
     echo.
     goto :AUTH_MENU
@@ -271,19 +273,19 @@ if "!CH!"=="1" (
     echo.
     set "V="
     set /p "V=  복제할 저장소 입력 - owner/repo 또는 URL: "
-    if not "!V!"=="" call gh repo clone "!V!"
+    if not "!V!"=="" gh repo clone "!V!"
     echo.
     goto :REPO_MENU
 )
 if "!CH!"=="2" (
     echo.
-    call gh repo create
+    gh repo create
     echo.
     goto :REPO_MENU
 )
 if "!CH!"=="3" (
     echo.
-    call gh repo list --limit 30
+    gh repo list --limit 30
     echo.
     goto :REPO_MENU
 )
@@ -291,7 +293,7 @@ if "!CH!"=="4" (
     echo.
     set "V="
     set /p "V=  저장소 입력 또는 Enter 로 현재 저장소: "
-    if "!V!"=="" ( call gh repo view ) else ( call gh repo view "!V!" )
+    if "!V!"=="" ( gh repo view ) else ( gh repo view "!V!" )
     echo.
     goto :REPO_MENU
 )
@@ -299,7 +301,7 @@ if "!CH!"=="5" (
     echo.
     set "V="
     set /p "V=  포크할 저장소 입력 - owner/repo: "
-    if not "!V!"=="" call gh repo fork "!V!"
+    if not "!V!"=="" gh repo fork "!V!"
     echo.
     goto :REPO_MENU
 )
@@ -310,7 +312,7 @@ if "!CH!"=="6" (
     if not "!V!"=="" (
         set "V2="
         set /p "V2=  새 이름 입력: "
-        if not "!V2!"=="" call gh repo rename "!V2!" -R "!V!"
+        if not "!V2!"=="" gh repo rename "!V2!" -R "!V!"
     )
     echo.
     goto :REPO_MENU
@@ -318,13 +320,13 @@ if "!CH!"=="6" (
 if "!CH!"=="7" goto :REPO_DELETE
 if "!CH!"=="8" (
     echo.
-    call gh browse
+    gh browse
     echo.
     goto :REPO_MENU
 )
 if "!CH!"=="9" (
     echo.
-    call gh status
+    gh status
     echo.
     goto :REPO_MENU
 )
@@ -332,7 +334,7 @@ if "!CH!"=="10" (
     echo.
     set "V="
     set /p "V=  보관할 저장소 입력 - owner/repo: "
-    if not "!V!"=="" call gh repo archive "!V!"
+    if not "!V!"=="" gh repo archive "!V!"
     echo.
     goto :REPO_MENU
 )
@@ -349,7 +351,7 @@ echo   [경고] 이 저장소를 영구히 삭제합니다. 되돌릴 수 없습
 echo   [참고] 저장소 삭제에는 delete_repo 권한이 있는 토큰이 필요합니다.
 set "DC="
 set /p "DC=  정말 삭제하려면 YES 를 입력하세요: "
-if /i "!DC!"=="YES" ( call gh repo delete "!V!" --yes ) else ( echo   취소되었습니다. )
+if /i "!DC!"=="YES" ( gh repo delete "!V!" --yes ) else ( echo   취소되었습니다. )
 echo.
 goto :REPO_MENU
 
@@ -375,9 +377,9 @@ echo   [0] 뒤로
 echo.
 set "CH="
 set /p "CH=  선택 [0-12]: "
-if "!CH!"=="1" ( echo. & call gh pr list & echo. & goto :PR_MENU )
+if "!CH!"=="1" ( echo. & gh pr list & echo. & goto :PR_MENU )
 if "!CH!"=="2" goto :PR_CREATE
-if "!CH!"=="9" ( echo. & call gh pr status & echo. & goto :PR_MENU )
+if "!CH!"=="9" ( echo. & gh pr status & echo. & goto :PR_MENU )
 if "!CH!"=="3" goto :PR_INPUT_VIEW
 if "!CH!"=="4" goto :PR_INPUT_CO
 if "!CH!"=="5" goto :PR_INPUT_MERGE
@@ -395,20 +397,20 @@ goto :PR_MENU
 echo.
 set "V="
 set /p "V=  PR 번호 입력: "
-if not "!V!"=="" call gh pr view "!V!"
+if not "!V!"=="" gh pr view "!V!"
 echo.
 goto :PR_MENU
 :PR_CREATE
 call :PR_FOLDER
 if errorlevel 1 goto :PR_FOLDER_DONE
-call gh pr create
+gh pr create
 goto :PR_FOLDER_LEAVE
 :PR_INPUT_CO
 call :PR_FOLDER
 if errorlevel 1 goto :PR_FOLDER_DONE
 set "V="
 set /p "V=  체크아웃할 PR 번호 입력: "
-if not "!V!"=="" call gh pr checkout "!V!"
+if not "!V!"=="" gh pr checkout "!V!"
 :PR_FOLDER_LEAVE
 popd
 set "GH_REPO=!PICKED_REPO!"
@@ -419,49 +421,49 @@ goto :PR_MENU
 echo.
 set "V="
 set /p "V=  병합할 PR 번호 입력: "
-if not "!V!"=="" call gh pr merge "!V!" -R "!GH_REPO!"
+if not "!V!"=="" gh pr merge "!V!" -R "!GH_REPO!"
 echo.
 goto :PR_MENU
 :PR_INPUT_CLOSE
 echo.
 set "V="
 set /p "V=  닫을 PR 번호 입력: "
-if not "!V!"=="" call gh pr close "!V!"
+if not "!V!"=="" gh pr close "!V!"
 echo.
 goto :PR_MENU
 :PR_INPUT_REOPEN
 echo.
 set "V="
 set /p "V=  다시 열 PR 번호 입력: "
-if not "!V!"=="" call gh pr reopen "!V!"
+if not "!V!"=="" gh pr reopen "!V!"
 echo.
 goto :PR_MENU
 :PR_INPUT_DIFF
 echo.
 set "V="
 set /p "V=  변경내용을 볼 PR 번호 입력: "
-if not "!V!"=="" call gh pr diff "!V!"
+if not "!V!"=="" gh pr diff "!V!"
 echo.
 goto :PR_MENU
 :PR_INPUT_READY
 echo.
 set "V="
 set /p "V=  준비완료로 표시할 PR 번호 입력: "
-if not "!V!"=="" call gh pr ready "!V!"
+if not "!V!"=="" gh pr ready "!V!"
 echo.
 goto :PR_MENU
 :PR_INPUT_REVIEW
 echo.
 set "V="
 set /p "V=  리뷰할 PR 번호 입력: "
-if not "!V!"=="" call gh pr review "!V!"
+if not "!V!"=="" gh pr review "!V!"
 echo.
 goto :PR_MENU
 :PR_INPUT_CHECKS
 echo.
 set "V="
 set /p "V=  검사 결과를 볼 PR 번호 입력: "
-if not "!V!"=="" call gh pr checks "!V!"
+if not "!V!"=="" gh pr checks "!V!"
 echo.
 goto :PR_MENU
 
@@ -487,9 +489,9 @@ echo   [0] 뒤로
 echo.
 set "CH="
 set /p "CH=  선택 [0-11]: "
-if "!CH!"=="1" ( echo. & call gh issue list & echo. & goto :ISSUE_MENU )
-if "!CH!"=="2" ( echo. & call gh issue create -R "!GH_REPO!" & echo. & goto :ISSUE_MENU )
-if "!CH!"=="8" ( echo. & call gh issue status & echo. & goto :ISSUE_MENU )
+if "!CH!"=="1" ( echo. & gh issue list & echo. & goto :ISSUE_MENU )
+if "!CH!"=="2" ( echo. & gh issue create -R "!GH_REPO!" & echo. & goto :ISSUE_MENU )
+if "!CH!"=="8" ( echo. & gh issue status & echo. & goto :ISSUE_MENU )
 if "!CH!"=="3" goto :ISS_VIEW
 if "!CH!"=="4" goto :ISS_CLOSE
 if "!CH!"=="5" goto :ISS_REOPEN
@@ -506,28 +508,28 @@ goto :ISSUE_MENU
 echo.
 set "V="
 set /p "V=  이슈 번호 입력: "
-if not "!V!"=="" call gh issue view "!V!"
+if not "!V!"=="" gh issue view "!V!"
 echo.
 goto :ISSUE_MENU
 :ISS_CLOSE
 echo.
 set "V="
 set /p "V=  닫을 이슈 번호 입력: "
-if not "!V!"=="" call gh issue close "!V!"
+if not "!V!"=="" gh issue close "!V!"
 echo.
 goto :ISSUE_MENU
 :ISS_REOPEN
 echo.
 set "V="
 set /p "V=  다시 열 이슈 번호 입력: "
-if not "!V!"=="" call gh issue reopen "!V!"
+if not "!V!"=="" gh issue reopen "!V!"
 echo.
 goto :ISSUE_MENU
 :ISS_EDIT
 echo.
 set "V="
 set /p "V=  수정할 이슈 번호 입력: "
-if not "!V!"=="" call gh issue edit "!V!"
+if not "!V!"=="" gh issue edit "!V!"
 echo.
 goto :ISSUE_MENU
 :ISS_COMMENT
@@ -537,7 +539,8 @@ set /p "V=  이슈 번호 입력: "
 if not "!V!"=="" (
     set "V2="
     set /p "V2=  댓글 내용 입력: "
-    if not "!V2!"=="" call gh issue comment "!V!" --body "!V2!"
+    if defined V2 set "V2=!V2:"=\"!"
+    if not "!V2!"=="" gh issue comment "!V!" --body "!V2!"
 )
 echo.
 goto :ISSUE_MENU
@@ -545,7 +548,7 @@ goto :ISSUE_MENU
 echo.
 set "V="
 set /p "V=  고정할 이슈 번호 입력: "
-if not "!V!"=="" call gh issue pin "!V!"
+if not "!V!"=="" gh issue pin "!V!"
 echo.
 goto :ISSUE_MENU
 :ISS_TRANSFER
@@ -555,7 +558,7 @@ set /p "V=  이슈 번호 입력: "
 if not "!V!"=="" (
     set "V2="
     set /p "V2=  옮길 대상 저장소 - owner/repo: "
-    if not "!V2!"=="" call gh issue transfer "!V!" "!V2!"
+    if not "!V2!"=="" gh issue transfer "!V!" "!V2!"
 )
 echo.
 goto :ISSUE_MENU
@@ -565,8 +568,8 @@ echo   [a] 라벨 목록   [b] 라벨 만들기   [c] 라벨 삭제
 echo.
 set "V="
 set /p "V=  선택: "
-if /i "!V!"=="a" call gh label list
-if /i "!V!"=="b" call gh label create
+if /i "!V!"=="a" gh label list
+if /i "!V!"=="b" gh label create
 if /i "!V!"=="c" goto :ISS_LABEL_DEL
 echo.
 goto :ISSUE_MENU
@@ -577,7 +580,7 @@ set /p "V2=  삭제할 라벨 이름 입력: "
 if "!V2!"=="" goto :ISSUE_MENU
 echo   [경고] 라벨 삭제는 되돌릴 수 없습니다.
 call :CONFIRM_DELETE
-if errorlevel 1 ( echo   취소되었습니다. ) else ( call gh label delete "!V2!" --yes )
+if errorlevel 1 ( echo   취소되었습니다. ) else ( gh label delete "!V2!" --yes )
 echo.
 goto :ISSUE_MENU
 
@@ -602,7 +605,7 @@ echo   [0] 뒤로
 echo.
 set "CH="
 set /p "CH=  선택 [0-7]: "
-if "!CH!"=="1" ( echo. & call gh gist list & echo. & goto :GIST_MENU )
+if "!CH!"=="1" ( echo. & gh gist list & echo. & goto :GIST_MENU )
 if "!CH!"=="2" goto :GIST_CREATE
 if "!CH!"=="3" goto :GIST_PUB
 if "!CH!"=="4" goto :GIST_VIEW
@@ -615,28 +618,30 @@ goto :GIST_MENU
 echo.
 set "V="
 set /p "V=  파일 경로 입력: "
-if not "!V!"=="" call gh gist create "!V!"
+if defined V set "V=!V:"=!"
+if not "!V!"=="" gh gist create "!V!"
 echo.
 goto :GIST_MENU
 :GIST_PUB
 echo.
 set "V="
 set /p "V=  파일 경로 입력: "
-if not "!V!"=="" call gh gist create "!V!" --public
+if defined V set "V=!V:"=!"
+if not "!V!"=="" gh gist create "!V!" --public
 echo.
 goto :GIST_MENU
 :GIST_VIEW
 echo.
 set "V="
 set /p "V=  Gist ID 또는 URL 입력: "
-if not "!V!"=="" call gh gist view "!V!"
+if not "!V!"=="" gh gist view "!V!"
 echo.
 goto :GIST_MENU
 :GIST_EDIT
 echo.
 set "V="
 set /p "V=  수정할 Gist ID 입력: "
-if not "!V!"=="" call gh gist edit "!V!"
+if not "!V!"=="" gh gist edit "!V!"
 echo.
 goto :GIST_MENU
 :GIST_DEL
@@ -646,14 +651,14 @@ set /p "V=  삭제할 Gist ID 입력: "
 if "!V!"=="" goto :GIST_MENU
 echo   [경고] 이 Gist 를 영구히 삭제합니다. 되돌릴 수 없습니다.
 call :CONFIRM_DELETE
-if errorlevel 1 ( echo   취소되었습니다. ) else ( call gh gist delete "!V!" --yes )
+if errorlevel 1 ( echo   취소되었습니다. ) else ( gh gist delete "!V!" --yes )
 echo.
 goto :GIST_MENU
 :GIST_CLONE
 echo.
 set "V="
 set /p "V=  복제할 Gist ID 입력: "
-if not "!V!"=="" call gh gist clone "!V!"
+if not "!V!"=="" gh gist clone "!V!"
 echo.
 goto :GIST_MENU
 
@@ -675,7 +680,7 @@ echo   [0] 뒤로
 echo.
 set "CH="
 set /p "CH=  선택 [0-6]: "
-if "!CH!"=="1" ( echo. & call gh release list & echo. & goto :RELEASE_MENU )
+if "!CH!"=="1" ( echo. & gh release list & echo. & goto :RELEASE_MENU )
 if "!CH!"=="2" goto :REL_CREATE
 if "!CH!"=="3" goto :REL_VIEW
 if "!CH!"=="4" goto :REL_DL
@@ -688,28 +693,28 @@ goto :RELEASE_MENU
 echo.
 set "V="
 set /p "V=  태그 이름 입력 - 예: v1.0.0: "
-if not "!V!"=="" call gh release create "!V!" -R "!GH_REPO!"
+if not "!V!"=="" gh release create "!V!" -R "!GH_REPO!"
 echo.
 goto :RELEASE_MENU
 :REL_VIEW
 echo.
 set "V="
 set /p "V=  태그 입력 또는 Enter 로 최신: "
-if "!V!"=="" ( call gh release view ) else ( call gh release view "!V!" )
+if "!V!"=="" ( gh release view ) else ( gh release view "!V!" )
 echo.
 goto :RELEASE_MENU
 :REL_DL
 echo.
 set "V="
 set /p "V=  내려받을 태그 입력: "
-if not "!V!"=="" call gh release download "!V!" --dir downloads && echo   받은 파일은 키트 폴더 안의 downloads 폴더에 있습니다.
+if not "!V!"=="" gh release download "!V!" --dir downloads && echo   받은 파일은 키트 폴더 안의 downloads 폴더에 있습니다.
 echo.
 goto :RELEASE_MENU
 :REL_EDIT
 echo.
 set "V="
 set /p "V=  수정할 태그 입력: "
-if not "!V!"=="" call gh release edit "!V!"
+if not "!V!"=="" gh release edit "!V!"
 echo.
 goto :RELEASE_MENU
 :REL_DEL
@@ -719,7 +724,7 @@ set /p "V=  삭제할 태그 입력: "
 if "!V!"=="" goto :RELEASE_MENU
 echo   [경고] 이 릴리스를 영구히 삭제합니다. 되돌릴 수 없습니다.
 call :CONFIRM_DELETE
-if errorlevel 1 ( echo   취소되었습니다. ) else ( call gh release delete "!V!" --yes )
+if errorlevel 1 ( echo   취소되었습니다. ) else ( gh release delete "!V!" --yes )
 echo.
 goto :RELEASE_MENU
 
@@ -744,8 +749,8 @@ echo   [0] 뒤로
 echo.
 set "CH="
 set /p "CH=  선택 [0-9]: "
-if "!CH!"=="1" ( echo. & call gh run list & echo. & goto :WORKFLOW_MENU )
-if "!CH!"=="6" ( echo. & call gh workflow list & echo. & goto :WORKFLOW_MENU )
+if "!CH!"=="1" ( echo. & gh run list & echo. & goto :WORKFLOW_MENU )
+if "!CH!"=="6" ( echo. & gh workflow list & echo. & goto :WORKFLOW_MENU )
 if "!CH!"=="2" goto :WF_VIEW
 if "!CH!"=="3" goto :WF_WATCH
 if "!CH!"=="4" goto :WF_RERUN
@@ -760,49 +765,49 @@ goto :WORKFLOW_MENU
 echo.
 set "V="
 set /p "V=  실행 ID 입력: "
-if not "!V!"=="" call gh run view "!V!"
+if not "!V!"=="" gh run view "!V!"
 echo.
 goto :WORKFLOW_MENU
 :WF_WATCH
 echo.
 set "V="
 set /p "V=  실시간으로 볼 실행 ID 입력: "
-if not "!V!"=="" call gh run watch "!V!"
+if not "!V!"=="" gh run watch "!V!"
 echo.
 goto :WORKFLOW_MENU
 :WF_RERUN
 echo.
 set "V="
 set /p "V=  다시 실행할 실행 ID 입력: "
-if not "!V!"=="" call gh run rerun "!V!" --failed
+if not "!V!"=="" gh run rerun "!V!" --failed
 echo.
 goto :WORKFLOW_MENU
 :WF_CANCEL
 echo.
 set "V="
 set /p "V=  취소할 실행 ID 입력: "
-if not "!V!"=="" call gh run cancel "!V!"
+if not "!V!"=="" gh run cancel "!V!"
 echo.
 goto :WORKFLOW_MENU
 :WF_RUN
 echo.
 set "V="
 set /p "V=  워크플로 이름 또는 파일명 입력: "
-if not "!V!"=="" call gh workflow run "!V!"
+if not "!V!"=="" gh workflow run "!V!"
 echo.
 goto :WORKFLOW_MENU
 :WF_DL
 echo.
 set "V="
 set /p "V=  결과물을 내려받을 실행 ID 입력: "
-if not "!V!"=="" call gh run download "!V!" --dir downloads && echo   받은 파일은 키트 폴더 안의 downloads 폴더에 있습니다.
+if not "!V!"=="" gh run download "!V!" --dir downloads && echo   받은 파일은 키트 폴더 안의 downloads 폴더에 있습니다.
 echo.
 goto :WORKFLOW_MENU
 :WF_LOG
 echo.
 set "V="
 set /p "V=  로그를 볼 실행 ID 입력: "
-if not "!V!"=="" call gh run view "!V!" --log
+if not "!V!"=="" gh run view "!V!" --log
 echo.
 goto :WORKFLOW_MENU
 
@@ -825,8 +830,8 @@ echo   [0] 뒤로
 echo.
 set "CH="
 set /p "CH=  선택 [0-6]: "
-if "!CH!"=="1" ( echo. & call gh ssh-key list & echo. & goto :SSH_MENU )
-if "!CH!"=="4" ( echo. & call gh gpg-key list & echo. & goto :SSH_MENU )
+if "!CH!"=="1" ( echo. & gh ssh-key list & echo. & goto :SSH_MENU )
+if "!CH!"=="4" ( echo. & gh gpg-key list & echo. & goto :SSH_MENU )
 if "!CH!"=="2" goto :SSH_ADD
 if "!CH!"=="3" goto :SSH_DEL
 if "!CH!"=="5" goto :GPG_ADD
@@ -837,7 +842,8 @@ goto :SSH_MENU
 echo.
 set "V="
 set /p "V=  공개키 파일 경로 입력: "
-if not "!V!"=="" call gh ssh-key add "!V!"
+if defined V set "V=!V:"=!"
+if not "!V!"=="" gh ssh-key add "!V!"
 echo.
 goto :SSH_MENU
 :SSH_DEL
@@ -847,14 +853,15 @@ set /p "V=  삭제할 SSH 키 ID 입력: "
 if "!V!"=="" goto :SSH_MENU
 echo   [경고] 이 SSH 키를 삭제합니다. 되돌릴 수 없습니다.
 call :CONFIRM_DELETE
-if errorlevel 1 ( echo   취소되었습니다. ) else ( call gh ssh-key delete "!V!" --yes )
+if errorlevel 1 ( echo   취소되었습니다. ) else ( gh ssh-key delete "!V!" --yes )
 echo.
 goto :SSH_MENU
 :GPG_ADD
 echo.
 set "V="
 set /p "V=  GPG 키 파일 경로 입력: "
-if not "!V!"=="" call gh gpg-key add "!V!"
+if defined V set "V=!V:"=!"
+if not "!V!"=="" gh gpg-key add "!V!"
 echo.
 goto :SSH_MENU
 :GPG_DEL
@@ -864,7 +871,7 @@ set /p "V=  삭제할 GPG 키 ID 입력: "
 if "!V!"=="" goto :SSH_MENU
 echo   [경고] 이 GPG 키를 삭제합니다. 되돌릴 수 없습니다.
 call :CONFIRM_DELETE
-if errorlevel 1 ( echo   취소되었습니다. ) else ( call gh gpg-key delete "!V!" --yes )
+if errorlevel 1 ( echo   취소되었습니다. ) else ( gh gpg-key delete "!V!" --yes )
 echo.
 goto :SSH_MENU
 
@@ -885,10 +892,10 @@ echo   [0] 뒤로
 echo.
 set "CH="
 set /p "CH=  선택 [0-7]: "
-if "!CH!"=="1" ( echo. & call gh extension list & echo. & goto :EXT_MENU )
-if "!CH!"=="4" ( echo. & call gh extension upgrade --all & echo. & goto :EXT_MENU )
-if "!CH!"=="6" ( echo. & call gh extension create & echo. & goto :EXT_MENU )
-if "!CH!"=="7" ( echo. & call gh extension browse & echo. & goto :EXT_MENU )
+if "!CH!"=="1" ( echo. & gh extension list & echo. & goto :EXT_MENU )
+if "!CH!"=="4" ( echo. & gh extension upgrade --all & echo. & goto :EXT_MENU )
+if "!CH!"=="6" ( echo. & gh extension create & echo. & goto :EXT_MENU )
+if "!CH!"=="7" ( echo. & gh extension browse & echo. & goto :EXT_MENU )
 if "!CH!"=="2" goto :EXT_INST
 if "!CH!"=="3" goto :EXT_UPG
 if "!CH!"=="5" goto :EXT_RM
@@ -898,21 +905,21 @@ goto :EXT_MENU
 echo.
 set "V="
 set /p "V=  확장 기능 입력 - owner/gh-ext-name: "
-if not "!V!"=="" call gh extension install "!V!"
+if not "!V!"=="" gh extension install "!V!"
 echo.
 goto :EXT_MENU
 :EXT_UPG
 echo.
 set "V="
 set /p "V=  확장 기능 이름 입력: "
-if not "!V!"=="" call gh extension upgrade "!V!"
+if not "!V!"=="" gh extension upgrade "!V!"
 echo.
 goto :EXT_MENU
 :EXT_RM
 echo.
 set "V="
 set /p "V=  제거할 확장 기능 이름 입력: "
-if not "!V!"=="" call gh extension remove "!V!"
+if not "!V!"=="" gh extension remove "!V!"
 echo.
 goto :EXT_MENU
 
@@ -934,8 +941,8 @@ echo   [0] 뒤로
 echo.
 set "CH="
 set /p "CH=  선택 [0-7]: "
-if "!CH!"=="1" ( echo. & call gh config list & echo. & goto :CONFIG_MENU )
-if "!CH!"=="4" ( echo. & call gh alias list & echo. & goto :CONFIG_MENU )
+if "!CH!"=="1" ( echo. & gh config list & echo. & goto :CONFIG_MENU )
+if "!CH!"=="4" ( echo. & gh alias list & echo. & goto :CONFIG_MENU )
 if "!CH!"=="2" goto :CFG_GET
 if "!CH!"=="3" goto :CFG_SET
 if "!CH!"=="5" goto :ALIAS_SET
@@ -947,7 +954,7 @@ goto :CONFIG_MENU
 echo.
 set "V="
 set /p "V=  설정 키 - editor, git_protocol, browser, pager: "
-if not "!V!"=="" call gh config get "!V!"
+if not "!V!"=="" gh config get "!V!"
 echo.
 goto :CONFIG_MENU
 :CFG_SET
@@ -957,7 +964,8 @@ set /p "V=  설정 키 입력: "
 if not "!V!"=="" (
     set "V2="
     set /p "V2=  값 입력: "
-    if not "!V2!"=="" call gh config set "!V!" "!V2!"
+    if defined V2 set "V2=!V2:"=\"!"
+    if not "!V2!"=="" gh config set "!V!" "!V2!"
 )
 echo.
 goto :CONFIG_MENU
@@ -968,7 +976,8 @@ set /p "V=  별칭 이름 입력: "
 if not "!V!"=="" (
     set "V2="
     set /p "V2=  명령 - 예: issue list --label=bug: "
-    if not "!V2!"=="" call gh alias set "!V!" "!V2!"
+    if defined V2 set "V2=!V2:"=\"!"
+    if not "!V2!"=="" gh alias set "!V!" "!V2!"
 )
 echo.
 goto :CONFIG_MENU
@@ -976,14 +985,15 @@ goto :CONFIG_MENU
 echo.
 set "V="
 set /p "V=  삭제할 별칭 이름 입력: "
-if not "!V!"=="" call gh alias delete "!V!"
+if not "!V!"=="" gh alias delete "!V!"
 echo.
 goto :CONFIG_MENU
 :ALIAS_IMP
 echo.
 set "V="
 set /p "V=  별칭 파일 경로 입력: "
-if not "!V!"=="" call gh alias import "!V!"
+if defined V set "V=!V:"=!"
+if not "!V!"=="" gh alias import "!V!"
 echo.
 goto :CONFIG_MENU
 
@@ -1014,35 +1024,35 @@ goto :SEARCH_MENU
 echo.
 set "V="
 set /p "V=  검색어 입력: "
-if not "!V!"=="" call gh search repos "!V!"
+if not "!V!"=="" gh search repos "!V!"
 echo.
 goto :SEARCH_MENU
 :S_ISSUES
 echo.
 set "V="
 set /p "V=  검색어 입력: "
-if not "!V!"=="" call gh search issues "!V!"
+if not "!V!"=="" gh search issues "!V!"
 echo.
 goto :SEARCH_MENU
 :S_PRS
 echo.
 set "V="
 set /p "V=  검색어 입력: "
-if not "!V!"=="" call gh search prs "!V!"
+if not "!V!"=="" gh search prs "!V!"
 echo.
 goto :SEARCH_MENU
 :S_CODE
 echo.
 set "V="
 set /p "V=  검색어 입력: "
-if not "!V!"=="" call gh search code "!V!"
+if not "!V!"=="" gh search code "!V!"
 echo.
 goto :SEARCH_MENU
 :S_COMMITS
 echo.
 set "V="
 set /p "V=  검색어 입력: "
-if not "!V!"=="" call gh search commits "!V!"
+if not "!V!"=="" gh search commits "!V!"
 echo.
 goto :SEARCH_MENU
 
@@ -1063,13 +1073,13 @@ echo   [0] 뒤로
 echo.
 set "CH="
 set /p "CH=  선택 [0-7]: "
-if "!CH!"=="1" ( echo. & call gh codespace list & echo. & goto :CODESPACE_MENU )
-if "!CH!"=="2" ( echo. & call gh codespace create & echo. & goto :CODESPACE_MENU )
-if "!CH!"=="3" ( echo. & call gh codespace ssh & echo. & goto :CODESPACE_MENU )
-if "!CH!"=="4" ( echo. & call gh codespace code & echo. & goto :CODESPACE_MENU )
-if "!CH!"=="5" ( echo. & call gh codespace stop & echo. & goto :CODESPACE_MENU )
-if "!CH!"=="6" ( echo. & call gh codespace delete & echo. & goto :CODESPACE_MENU )
-if "!CH!"=="7" ( echo. & call gh codespace logs & echo. & goto :CODESPACE_MENU )
+if "!CH!"=="1" ( echo. & gh codespace list & echo. & goto :CODESPACE_MENU )
+if "!CH!"=="2" ( echo. & gh codespace create & echo. & goto :CODESPACE_MENU )
+if "!CH!"=="3" ( echo. & gh codespace ssh & echo. & goto :CODESPACE_MENU )
+if "!CH!"=="4" ( echo. & gh codespace code & echo. & goto :CODESPACE_MENU )
+if "!CH!"=="5" ( echo. & gh codespace stop & echo. & goto :CODESPACE_MENU )
+if "!CH!"=="6" ( echo. & gh codespace delete & echo. & goto :CODESPACE_MENU )
+if "!CH!"=="7" ( echo. & gh codespace logs & echo. & goto :CODESPACE_MENU )
 if "!CH!"=="0" goto :MAIN_MENU
 goto :CODESPACE_MENU
 
@@ -1093,8 +1103,8 @@ echo   [0] 뒤로
 echo.
 set "CH="
 set /p "CH=  선택 [0-5]: "
-if "!CH!"=="3" ( echo. & call gh api /user & echo. & goto :API_MENU )
-if "!CH!"=="4" ( echo. & call gh api /rate_limit & echo. & goto :API_MENU )
+if "!CH!"=="3" ( echo. & gh api /user & echo. & goto :API_MENU )
+if "!CH!"=="4" ( echo. & gh api /rate_limit & echo. & goto :API_MENU )
 if "!CH!"=="1" goto :API_GET
 if "!CH!"=="2" goto :API_POST
 if "!CH!"=="5" goto :API_GQL
@@ -1104,21 +1114,22 @@ goto :API_MENU
 echo.
 set "V="
 set /p "V=  API 경로 입력 - 예: /user: "
-if not "!V!"=="" call gh api "!V!"
+if not "!V!"=="" gh api "!V!"
 echo.
 goto :API_MENU
 :API_POST
 echo.
 set "V="
 set /p "V=  API 경로 입력: "
-if not "!V!"=="" call gh api "!V!" --method POST
+if not "!V!"=="" gh api "!V!" --method POST
 echo.
 goto :API_MENU
 :API_GQL
 echo.
 set "V="
 set /p "V=  GraphQL 질의 입력: "
-if not "!V!"=="" call gh api graphql -f query="!V!"
+if defined V set "V=!V:"=\"!"
+if not "!V!"=="" gh api graphql -f query="!V!"
 echo.
 goto :API_MENU
 
@@ -1179,9 +1190,9 @@ echo.
 goto :VERSION_MENU
 :VER_DETAIL
 echo.
-call gh version
+gh version
 echo.
-call gh --version
+gh --version
 echo.
 goto :VERSION_MENU
 
@@ -1204,7 +1215,7 @@ if /i "!V!"=="exit" goto :MAIN_MENU
 if /i "!V!"=="quit" goto :MAIN_MENU
 if "!V!"=="" goto :DIRECT_CMD_LOOP
 echo.
-call gh !V!
+gh !V!
 echo.
 goto :DIRECT_CMD_LOOP
 
@@ -1264,7 +1275,10 @@ set "SAVELOG="
 set /p "SAVELOG=  이 결과를 파일로 저장할까요? 도움 요청 시 유용합니다 [y/N]: "
 if /i not "!SAVELOG!"=="y" goto :DIAG_END
 set "LOGFILE=%SCRIPT_DIR%\gh-help-log.txt"
-echo GitHub CLI 문제 해결 점검 결과 > "!LOGFILE!"
+set "LOGFAIL="
+(echo GitHub CLI 문제 해결 점검 결과) > "!LOGFILE!" || set "LOGFAIL=1"
+if defined LOGFAIL echo       [실패] 파일을 쓸 수 없어 저장하지 못했습니다: !LOGFILE!
+if defined LOGFAIL goto :DIAG_END
 gh --version >> "!LOGFILE!" 2>&1
 echo. >> "!LOGFILE!"
 echo 로그인 상태: !AUTH_STATUS! >> "!LOGFILE!"
@@ -1314,12 +1328,12 @@ goto :WIZ_DONE
 echo.
 set "W3="
 set /p "W3=  받을 저장소 입력 - 예: owner/repo 또는 주소: "
-if not "!W3!"=="" call gh repo clone "!W3!"
+if not "!W3!"=="" gh repo clone "!W3!"
 goto :WIZ_DONE
 :WIZ_CREATE
 echo.
 echo   화면 안내에 따라 이름과 공개/비공개를 고르면 됩니다.
-call gh repo create
+gh repo create
 goto :WIZ_DONE
 :WIZ_DONE
 echo.
@@ -1415,7 +1429,7 @@ REM copies the one-time code.
 set "CLIP="
 gh auth login --help <nul 2>nul | findstr /c:"--clipboard" >nul && set "CLIP=--clipboard"
 if defined CLIP echo   [안내] 8자리 코드는 자동으로 복사됩니다. 브라우저에서 Ctrl+V 로 붙여넣으세요.
-call gh auth login -h github.com -p https -w !CLIP!
+gh auth login -h github.com -p https -w !CLIP!
 exit /b 0
 
 REM AUTH_STATUS follows the active account; AUTH_STALE=1 when another stored login has expired.

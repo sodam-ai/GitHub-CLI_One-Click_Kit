@@ -155,3 +155,12 @@ foreach ($bat in Get-ChildItem -LiteralPath $sb.Kit -Filter *.bat -Recurse) {
         Assert-Equal $r.code 7 "$cp $($bat.Name): the exit code comes through"
     }
 }
+
+# the notice shown when nothing here can remove gh
+foreach ($cp in '949', '65001') {
+    $sb = New-BatSandbox
+    Remove-Item -LiteralPath "$($sb.Bin)\winget.exe"
+    $r = Invoke-At $sb $cp 'UNINSTALL.bat' '' @{} 'yx'
+    Test-Screen $r 'UNINSTALL.bat' "$cp no remover" '^:NO_REMOVER$', '^exit'
+    Assert-Equal $r.code 5 "$cp no remover: exit code"
+}

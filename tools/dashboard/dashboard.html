@@ -14,9 +14,9 @@ button,select,input{font:inherit;color:inherit}
 button{cursor:pointer}
 button:disabled{cursor:default}
 button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #7d98ff;outline-offset:2px}
-.top{display:flex;align-items:center;gap:12px;min-height:60px;padding:8px 28px;background:#fff;border-bottom:1px solid #e8eaf2}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:12px;min-height:60px;padding:8px 28px;background:#fff;border-bottom:1px solid #e8eaf2}
 .logo{width:30px;height:30px;border-radius:8px;background:#0e1838;color:#fff;display:grid;place-items:center;font-weight:700;font-size:13px}
-.pill{border:1px solid #d9dded;border-radius:99px;padding:8px 16px;background:#fff;font-size:13px}
+.pill{border:1px solid #d9dded;border-radius:99px;padding:8px 16px;background:#fff;font-size:13px;white-space:nowrap}
 .pill[aria-pressed="true"],.pill[aria-expanded="true"]{background:#0e1838;color:#fff}
 .right{margin-left:auto;display:flex;gap:8px}
 .banner{background:#c8323c;color:#fff;padding:12px 28px;font-weight:700}
@@ -40,7 +40,9 @@ h3 small{font-weight:400;color:#5f698c;margin-left:8px;font-size:13px}
 .hero{background:linear-gradient(135deg,#0e1838,#1d2f6b);color:#fff;border-radius:22px;padding:30px 34px;display:flex;flex-wrap:wrap;align-items:center;gap:20px 30px}
 .hero h2{font-size:24px;margin-bottom:8px}
 .hero p{color:#c9d1ee}
-.btn{display:inline-block;border:0;border-radius:12px;padding:14px 24px;font-size:15px;font-weight:700;background:#3560ff;color:#fff;white-space:nowrap}
+.btn{display:inline-block;border:0;border-radius:12px;padding:14px 24px;font-size:15px;font-weight:700;background:#3560ff;color:#fff;white-space:normal}
+#saveMsg{overflow-wrap:anywhere}
+.msg .btn{flex:none;white-space:nowrap}
 .btn.ghost{background:#fff;color:#0e1838;border:1px solid #d9dded;font-weight:600;padding:10px 16px;font-size:14px}
 .btn.danger{background:#c8323c;padding-left:40px;padding-right:40px}
 .btn:disabled{background:#c3c7d6;color:#fff;border-color:#c3c7d6}
@@ -66,7 +68,7 @@ input{flex:1 1 240px}
 .item{display:flex;gap:12px;align-items:center;padding:14px 16px;border-top:1px solid #eef0f7}
 .item:first-child{border-top:0}
 .item em{font-style:normal;color:#5f698c;flex:0 0 auto;min-width:44px;max-width:130px;overflow-wrap:anywhere}
-.item .body{flex:1 1 0;min-width:0;overflow-wrap:anywhere}
+.item .body{flex:1 1 12em;min-width:0;overflow-wrap:anywhere}
 .item .body b{display:block}
 .meta{color:#59648a;font-size:13px}
 .mark{flex:0 0 auto;font-size:12px;font-weight:700;border-radius:99px;padding:4px 10px;background:#e3f6ee;color:#0b7a53}
@@ -155,7 +157,7 @@ pre.log{max-height:300px;overflow:auto;background:#0e1838;color:#e6e9f7}
  <div class="row">
   <b>저장소</b>
   <select id="repoSelect" aria-label="내 저장소"></select>
-  <input id="repoInput" type="text" aria-label="저장소 직접 입력" placeholder="또는 owner/repo 직접 입력" autocomplete="off" spellcheck="false">
+  <input id="repoInput" type="text" maxlength="200" aria-label="저장소 직접 입력" placeholder="또는 owner/repo 직접 입력" autocomplete="off" spellcheck="false">
   <button type="button" class="btn ghost" id="repoGo">보기</button>
   <button type="button" class="btn ghost" id="repoReload">목록 새로고침</button>
  </div>
@@ -463,7 +465,7 @@ async function loadRepos() {
             : [['', '내 저장소가 없습니다']]);
     }
     var s = state.status;
-    $('loginNote').hidden = !(p && (p.id === 'not_logged_in' || (s && s.net && !s.loggedIn)));
+    $('loginNote').hidden = !(p && p.id !== 'gh_missing' && (p.id === 'not_logged_in' || (s && s.net && !s.loggedIn)));
     loadItems();
 }
 
@@ -711,7 +713,7 @@ function judgeUninstall(end, steps) {
     }
     if (by.backup === 'fail') { notes.push('키트 폴더에 파일을 쓸 수 있는지, 아래 진행 내용의 백업 위치를 확인하고 다시 눌러 주세요.'); }
     if (by.logout === 'fail') { notes.push('로그아웃하지 못한 계정이 있습니다. 인터넷에서 github.com/settings/applications 에 들어가 GitHub CLI 승인을 해제해 주세요.'); }
-    if (by.remove === 'fail') { notes.push('설정은 지우지 않았습니다. 로그아웃은 이미 했을 수 있습니다. 다시 눌러 Windows 허락 창에서 [예] 를 누르거나, Windows 설정 > 앱 > 설치된 앱 에서 GitHub CLI 를 제거하세요.'); }
+    if (by.remove === 'fail') { notes.push(by.logout ? '설정은 지우지 않았습니다. 로그아웃은 이미 했을 수 있습니다. 다시 눌러 Windows 허락 창에서 [예] 를 누르거나, Windows 설정 > 앱 > 설치된 앱 에서 GitHub CLI 를 제거하세요.' : '아무것도 로그아웃하거나 지우지 않았습니다. Windows 설정 > 앱 > 설치된 앱 에서 GitHub CLI 를 제거하세요.'); }
     if (by['delete'] === 'fail') { notes.push('지우지 못한 폴더가 있습니다. 아래 진행 내용의 "삭제 실패" 폴더를 직접 지워 주세요.'); }
     if (by.remove === 'ok' && kept) { notes.push('직접 지정한 설정 폴더는 남겨 두었습니다.'); }
     return { kind: kind, title: title, notes: notes };
@@ -828,6 +830,8 @@ $('helpBtn').addEventListener('click', function () {
     window.scrollTo(0, 0);
 });
 $('refreshBtn').addEventListener('click', refreshStatus);
+// a held Enter key must not press the focused button again and again (one black window each time)
+document.addEventListener('keydown', function (event) { if (event.repeat && event.key === 'Enter') { event.preventDefault(); } });
 $('installBtn').addEventListener('click', function (event) { if (event.detail < 2) { startRun('install'); } });
 $('uninstallBtn').addEventListener('click', function (event) { if (event.detail < 2) { startRun('uninstall'); } });
 $('diagBtn').addEventListener('click', runDiagnose);

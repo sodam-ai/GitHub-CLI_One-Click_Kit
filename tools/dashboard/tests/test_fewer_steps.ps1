@@ -108,7 +108,7 @@ Assert-True ($r.code -eq 3 -and -not $r.out.Contains('##OPENED') -and $r.out -ma
 $sb = New-Installer
 Remove-Item -LiteralPath "$($sb.Bin)\gh.exe"
 $r = Invoke-Bat $sb 'INSTALL.bat' '' @{ FAKE_WINGET_NO_GH='1' } 'x'
-Assert-True ($r.code -eq 0 -and -not $r.out.Contains('##OPENED') -and $r.out -match '\. \. \.') 'gh not found after install: waits, opens nothing'
+Assert-True ($r.code -eq 3 -and -not $r.out.Contains('##OPENED') -and $r.out -match '\. \. \.') 'gh not found after install: exit 3, waits, opens nothing'
 
 # ---- RUN.bat: back to the menu without a key press, results stay on screen ----
 $repo = @{ GH_REPO='me/app' }
@@ -234,7 +234,7 @@ $clears = @(for ($i = 0; $i -lt $code.Count; $i++) { if ($code[$i] -match '(^|&|
 $pauses = @(for ($i = 0; $i -lt $code.Count; $i++) { if ($code[$i] -match '(^|&|\()\s*pause\b') { $i } })
 $closing = @($pauses | Where-Object { $code[$_].Trim() -eq 'pause' -and $code[$_ + 1].Trim() -eq 'endlocal' -and $code[$_ + 2].Trim() -like 'exit /b*' })
 $secret = @($pauses | Where-Object {
-        $code[$_ - 1].Trim() -eq 'call gh auth token' -and $code[$_].Trim() -eq 'pause >nul' -and
+        $code[$_ - 1].Trim() -eq 'gh auth token' -and $code[$_].Trim() -eq 'pause >nul' -and
         $code[$_ + 1].Trim() -eq 'cls' -and $code[$_ + 2].Trim() -eq 'goto :AUTH_MENU' })
 Assert-True ($pauses.Count -eq 2 -and $closing.Count -eq 1 -and $secret.Count -eq 1) "RUN.bat: pauses only to close the window and to clear the token (found $($pauses.Count))"
 Assert-True ($clears.Count -eq 1 -and $secret.Count -eq 1 -and $clears[0] -eq $secret[0] + 1) "RUN.bat: the screen is cleared only after the token (found $($clears.Count))"

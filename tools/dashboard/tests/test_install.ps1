@@ -260,7 +260,7 @@ foreach ($code in '1', '1602', '1603', '199999', '-1073741502') {
 foreach ($code in '0', '3010', '1603') {
     $sb = New-MsiSandbox
     $r = Invoke-Install $sb @{ FAKE_MSIEXEC_EXIT=$code } '--classic' 'x'
-    Assert-Equal $r.code 0 "classic msiexec $code`: goes on as before"
+    Assert-Equal $r.code $(if ($code -eq '1603') { 3 } else { 0 }) "classic msiexec $code`: exit code (a failed install is not done)"
     Assert-Equal $r.out.Contains($errorWord) ($code -eq '1603') "classic msiexec $code`: warns only about a failure"
     if ($code -eq '1603') { Assert-True ($r.out.Contains("$errorWord $code")) 'classic msiexec 1603: the code is shown' }
     Assert-True ((Get-Log $sb) -match $locked) "classic msiexec $code`: the file cannot be changed while it runs"
@@ -451,3 +451,22 @@ $sb = New-MsiSandbox
 $r = Invoke-Install $sb @{ FAKE_DOWNLOAD_FAIL='1' } '--classic' 'x'
 Assert-Equal $r.code 2 'classic download fails: exit 2'
 Assert-True ($r.out.Contains('##OPENED') -and (Get-Log $sb) -notmatch '(?m)^msiexec ') 'classic download fails: opens the download page'
+
+# winget installed, but its folder is missing from PATH (seen on a real PC): it is still used
+$sb = New-Sandbox
+$apps = Join-Path $sb.LocalAppData 'Microsoft\WindowsApps'
+New-Item -ItemType Directory -Path $apps -Force | Out-Null
+Move-Item -LiteralPath "$($sb.Bin)\winget.exe" -Destination $apps
+$r = Invoke-Bat $sb 'INSTALL.bat' '--gui' @{} ''
+Assert-True ([IO.File]::ReadAllText($sb.FakeLog) -match 'winget (install|upgrade)') 'INSTALL: winget outside PATH is found and used'
+
+# the black window: a failed or empty install is never "done"
+$doneText = Get-Text 0xC124,0xCE58,0x0020,0xC644,0xB8CC
+foreach ($case in @(@{ FAKE_WINGET_EXIT='-1978335226' }, @{ FAKE_WINGET_EXIT='-2147023673' }, @{ FAKE_WINGET_NO_GH='1' })) {
+    $sb = New-InstallSandbox
+    Remove-Fake $sb 'gh.exe'
+    $r = Invoke-Bat $sb 'INSTALL.bat' '--classic' $case "`r`n`r`n`r`n`r`n"
+    $what = "classic install, $($case.Keys)=$($case.Values)"
+    Assert-Equal $r.code 3 "$what`: exit code"
+    Assert-True (-not $r.out.Contains($doneText)) "$what`: does not say done"
+}
