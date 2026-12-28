@@ -271,6 +271,7 @@ var API_TEXT = {
 var GH_TEXT = {
     gh_missing: 'GitHub CLI 가 설치돼 있지 않습니다. "설치 · 업데이트" 화면에서 설치해 주세요.',
     timeout: 'GitHub 의 응답이 너무 늦습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.',
+    unreachable: 'GitHub 에 접속하지 못했습니다. 인터넷 연결을 확인해 주세요. 회사 PC 라면 방화벽이나 프록시 때문일 수 있습니다.',
     start_failed: 'GitHub CLI 를 실행하지 못했습니다. PC 를 다시 시작한 뒤 해 보고, 계속되면 "설치 · 업데이트" 를 해 주세요.',
     not_logged_in: '로그인이 필요합니다. "로그인 관리" 를 눌러 로그인한 뒤 다시 눌러 주세요.',
     gh_failed: 'GitHub 에서 내용을 가져오지 못했습니다. 저장소 이름, 인터넷 연결, 로그인 상태를 확인해 주세요.',
@@ -526,7 +527,7 @@ async function loadRepos() {
             : [['', '내 저장소가 없습니다']]);
     }
     var s = state.status;
-    $('loginNote').hidden = !(p && p.id !== 'gh_missing' && (p.id === 'not_logged_in' || (s && s.net && !s.loggedIn)));
+    $('loginNote').hidden = !(p && p.id !== 'gh_missing' && (p.id === 'not_logged_in' || (s && s.net && !s.loggedIn && !s.error)));
     loadItems();
 }
 

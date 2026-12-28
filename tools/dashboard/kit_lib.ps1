@@ -2,8 +2,8 @@
 # ASCII only, Windows PowerShell 5.1. Results are data (ids, codes, versions, paths): the
 # screens own the wording. A failed gh call is returned as an error value, never thrown.
 # Error value: $null, or @{ id; detail } where detail is what gh said, with any token masked.
-#   id: gh_missing | timeout | start_failed | not_logged_in | gh_failed | bad_output |
-#       bad_repo | bad_tab | write_failed
+#   id: gh_missing | timeout | unreachable | start_failed | not_logged_in | gh_failed |
+#       bad_output | bad_repo | bad_tab | write_failed
 
 # Returns owner/repo or host/owner/repo, or $null. This is the only barrier between text typed
 # in the window and a gh command line, so it accepts a whole match and nothing else.
@@ -152,7 +152,7 @@ function Select-DefaultHost($Hosts) {
 # account is $null and stale is empty; hasStale still says that some stored login has failed.
 function Get-AuthState {
     $state = @{ loggedIn = $false; account = $null; stale = @(); hasStale = $false; defaultHost = $env:GH_HOST; error = $null }
-    $result = Invoke-Gh 'auth status --json hosts --jq ".hosts[][]|[.host,.login,.state,.active]|@tsv"'
+    $result = Invoke-Gh 'auth status --json hosts --jq ".hosts[][]|[.host,.login,.state,.active,.error]|@tsv"'
     if ($result.code -eq -1) {
         $state.error = Get-GhError $result
         return $state
@@ -160,7 +160,12 @@ function Get-AuthState {
     if ($result.code -eq 0) {
         $rows = @(foreach ($line in ($result.out -split "`r?`n")) {
                 $f = $line -split "`t"
-                if ($f.Count -eq 4) { @{ host = $f[0]; login = $f[1]; state = $f[2]; active = ($f[3] -eq 'true') } }
+                if ($f.Count -ne 5) { continue }
+                # gh also says 'error' when GitHub never answered (proxy, firewall, outage, rate
+                # limit). Only a login that GitHub itself refused is an expired one.
+                $said = $f[2]
+                if ($said -eq 'error' -and $f[4] -match '\A(Get|Post) "https?://|(\AHTTP |status code: )(407|429|5\d\d)\b|rate limit') { $said = 'unreachable' }
+                @{ host = $f[0]; login = $f[1]; state = $said; active = ($f[3] -eq 'true') }
             })
         $state.defaultHost = Select-DefaultHost @($rows | ForEach-Object { $_.host })
         $active = @($rows | Where-Object { $_.active })
@@ -169,10 +174,12 @@ function Get-AuthState {
             $state.loggedIn = $true
             $state.account = $main.login
         }
-        # 'timeout' is a login that could not be checked, not an expired one.
+        # 'timeout' and 'unreachable' are logins that could not be checked, not expired ones.
         $state.stale = @($rows | Where-Object { $_.state -eq 'error' } | ForEach-Object { $_.login })
         $state.hasStale = $state.stale.Count -gt 0
-        if (@($active | Where-Object { $_.state -eq 'timeout' }).Count -gt 0) { $state.error = @{ id = 'timeout'; detail = '' } }
+        foreach ($id in 'unreachable', 'timeout') {
+            if (@($active | Where-Object { $_.state -eq $id }).Count -gt 0) { $state.error = @{ id = $id; detail = '' } }
+        }
         return $state
     }
     # The same order as RUN.bat: --active decides; only a gh without it is judged by plain status.

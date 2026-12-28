@@ -77,7 +77,7 @@ Use-Sandbox $sb @{ FAKE_ACCOUNTS='github.com|alice|success;github.com|bob|error'
     Assert-True ($a.loggedIn -and $a.hasStale) 'a stale account does not hide the login'
     Assert-True ($null -eq $a.error) 'no error'
     $asked = [IO.File]::ReadAllText($sb.FakeLog)
-    Assert-True ($asked.Contains('gh auth status --json hosts --jq .hosts[][]|[.host,.login,.state,.active]|@tsv')) 'the fields asked from gh'
+    Assert-True ($asked.Contains('gh auth status --json hosts --jq .hosts[][]|[.host,.login,.state,.active,.error]|@tsv')) 'the fields asked from gh'
     Save-HelpLog "$($sb.Root)\help.txt" | Out-Null
     Assert-True ((Get-Content "$($sb.Root)\help.txt" -Raw) -notmatch 'Token|gho_') 'no token in log'
     Rename-Item "$($sb.Bin)\gh.exe" 'gh.exe.removed'
@@ -161,6 +161,32 @@ Use-Sandbox $sb @{ FAKE_ACCOUNTS='github.com|alice|timeout' } {
 Use-Sandbox $sb @{ FAKE_ACCOUNTS='github.com|alice|success;github.com|bob|timeout' } {
     $a = Get-AuthState
     Assert-True ($a.loggedIn -and $null -eq $a.error) 'a timeout of an account not in use changes nothing'
+}
+
+# ---- gh says 'error' too when GitHub never answered: that is no expired login ----
+# The texts are what gh 2.108 reports for a proxy that refuses, an outage and a rate limit.
+foreach ($said in 'Get "https://api.github.com/": proxyconnect tcp: dial tcp 127.0.0.1:9: connectex: refused',
+    'Post "https://api.github.com/graphql": dial tcp: lookup api.github.com: no such host',
+    'HTTP 503: Service Unavailable (https://api.github.com/)',
+    'HTTP 403: API rate limit exceeded (https://api.github.com/)') {
+    Use-Sandbox $sb @{ FAKE_ACCOUNTS="github.com|alice|error|$said;github.com|bob|error|$said" } {
+        $a = Get-AuthState
+        Assert-True ((-not $a.loggedIn) -and $a.error.id -eq 'unreachable') "not reached is an error, not logged out: $said"
+        Assert-True ($a.stale.Count -eq 0 -and -not $a.hasStale) "and nobody is called expired: $said"
+    }
+    Use-Sandbox $sb @{ FAKE_ACCOUNTS="github.com|alice|success;github.com|bob|error|$said" } {
+        $a = Get-AuthState
+        Assert-True ($a.loggedIn -and $null -eq $a.error -and -not $a.hasStale) "an account not in use that was not reached changes nothing: $said"
+    }
+}
+# What GitHub itself refuses stays expired.
+foreach ($said in 'HTTP 401: Bad credentials (https://api.github.com/)',
+    'HTTP 403: Sorry. Your account was suspended (https://api.github.com/)',
+    'non-200 OK status code: 401 Unauthorized body: "x"', '') {
+    Use-Sandbox $sb @{ FAKE_ACCOUNTS="github.com|alice|success;github.com|bob|error|$said" } {
+        $a = Get-AuthState
+        Assert-True ($a.loggedIn -and ($a.stale -join ',') -eq 'bob' -and $null -eq $a.error) "refused stays expired: $said"
+    }
 }
 
 # ---- gh's default host: GH_HOST, else the only logged in host, else github.com ----
