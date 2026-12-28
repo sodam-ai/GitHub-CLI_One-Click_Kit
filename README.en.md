@@ -800,7 +800,7 @@ Folders deleted (only if present):
 |---|---|---|
 | "인터넷 연결 안 됨" (offline) although online | Company network blocks the ping test | If other features work, carry on. If the blue button only says **[다시 확인]** (Check again), open **[로그인 관리]** and type `1` in the black window |
 | Expired account warning | Login expired, revoked, or account suspended. The black window and the v2.1.0 window also show it when GitHub cannot be reached | Check the connection first, then log in again from **[로그인 관리]** |
-| "로그인 확인 실패" (could not check login), "GitHub 에 접속하지 못했습니다" (cannot reach GitHub) | The status check failed or was slow: firewall, proxy, GitHub outage and so on (the second message exists from the version after v2.1.0) | Check the connection, then **[새로고침]** |
+| "로그인 확인 실패" (could not check login), "GitHub 에 접속하지 못했습니다" (cannot reach GitHub) | The status check failed or was slow: firewall, proxy, GitHub outage and so on (the second message exists from v2.1.1) | Check the connection, then **[새로고침]** |
 | Login refused because of `GH_TOKEN` | A token is set in an environment variable | Remove it under [Settings](#9-settings) and restart |
 | English error after login that `git` cannot be found | Chose `Set up gh ...` or `Y` on a PC without Git | The login itself is saved. Check with **[새로고침]** (Refresh) in the window |
 | "저장소 이름 형식이 올바르지 않습니다" (bad repository name format) | Input format | Type it as `owner/repo` |
@@ -969,7 +969,7 @@ Things that may appear while you use it: `gh-help-log.txt`, `gh-config-backup\`,
 Based on the actual Git history. Click a title to open it.
 
 <details>
-<summary><b>Next version (not released yet): guidance when the connection is blocked</b></summary>
+<summary><b>2026-12-28: v2.1.1 guidance when the connection is blocked</b></summary>
 
 - Where access to GitHub is blocked, the dashboard no longer says the login has expired; it says GitHub cannot be reached
 - The guide was checked against the code again and its notes on deletion prompts, login steps and personal information were corrected
