@@ -48,5 +48,7 @@ Assert-True ($h.Contains('.item .body{flex:1 1 12em')) 'list titles keep a reada
 Assert-True ($h.Contains('#saveMsg{overflow-wrap:anywhere}')) 'a long log path wraps'
 Assert-True ($h.Contains('maxlength="200"')) 'the repository box has a length limit'
 Assert-True ($h.Contains("p.id !== 'gh_missing' &&")) 'no login note when gh is not installed'
+Assert-True ($h.Contains("unreachable: '")) 'words for a GitHub that cannot be reached'
+Assert-True ($h.Contains('!s.loggedIn && !s.error')) 'no "please log in" note while the login could not be checked'
 Assert-True ($h.Contains("event.repeat && event.key === 'Enter'")) 'a held Enter does not repeat a button'
 Assert-True ($h.Contains('.msg .btn{flex:none;white-space:nowrap}')) 'the close button of the message bar stays on one line'

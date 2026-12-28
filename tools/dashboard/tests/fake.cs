@@ -19,6 +19,7 @@ public static class Fake
         public string Host;
         public string Login;
         public string State;
+        public string Error;
         public bool Active;
     }
 
@@ -246,7 +247,7 @@ public static class Fake
         return Path.Combine(BinDir, "gh-" + name + ".txt");
     }
 
-    // FAKE_ACCOUNTS=host|login|state;... plus logged-in minus logged-out ones; the first one left
+    // FAKE_ACCOUNTS=host|login|state|error;... plus logged-in minus logged-out ones; the first one left
     // is active (the second after a switch). A refresh makes the active one valid again.
     static List<Account> Accounts()
     {
@@ -263,6 +264,7 @@ public static class Fake
             a.Host = f[0];
             a.Login = f[1];
             a.State = f.Length > 2 ? f[2] : "success";
+            a.Error = f.Length > 3 ? f[3] : "";
             list.Add(a);
         }
         if (File.Exists(StateFile("switched")) && list.Count > 1)
@@ -403,6 +405,7 @@ public static class Fake
                     else if (key == "login") values.Add(a.Login);
                     else if (key == "state") values.Add(a.State);
                     else if (key == "active") values.Add(a.Active ? "true" : "false");
+                    else if (key == "error") values.Add(a.Error);
                     else values.Add("");
                 }
                 Console.WriteLine(string.Join("\t", values.ToArray()));
