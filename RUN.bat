@@ -78,6 +78,7 @@ echo   GitHub CLI - 제어판
 echo ============================================
 for /f "tokens=*" %%i in ('gh --version 2^>nul') do echo   %%i
 echo   로그인 상태: !AUTH_STATUS!
+if not "!AUTH_STATUS!"=="로그인됨" echo   [안내] 인터넷이 끊긴 상태에서도 이렇게 보일 수 있습니다.
 if "!AUTH_STALE!"=="1" echo   [안내] 로그인이 만료된 계정이 있습니다. [16] 문제 해결 을 확인하세요.
 if defined REPO_BAD echo   [안내] 저장소 형식이 올바르지 않습니다. owner/repo 처럼 입력해 주세요.
 set "REPO_BAD="
@@ -178,7 +179,7 @@ if "!CH!"=="1" (
     echo.
     echo   [안내] 잠시 후 화면에 8자리 코드가 나옵니다.
     echo          1. 그 코드를 복사하거나 적어두세요.
-    echo          2. 자동으로 열리는 브라우저에 코드를 붙여넣으세요.
+    echo          2. Enter 키를 누르면 브라우저가 열립니다. 코드를 붙여넣으세요.
     echo          3. Authorize 승인 버튼을 누르면 끝납니다.
     echo.
     call :LOGIN_WEB
@@ -1305,7 +1306,7 @@ if "!AUTH_STATUS!"=="로그인됨" goto :WIZ_LOGGEDIN
 echo       아직 로그인되어 있지 않습니다.
 echo.
 echo   [안내] 잠시 후 8자리 코드가 나옵니다.
-echo          복사 -^> 자동으로 열리는 브라우저에 붙여넣기 -^> Authorize 클릭.
+echo          코드 복사 -^> Enter 키 -^> 열리는 브라우저에 붙여넣기 -^> Authorize 클릭.
 echo.
 call :LOGIN_WEB
 call :CHECK_AUTH
@@ -1429,6 +1430,8 @@ REM copies the one-time code.
 set "CLIP="
 gh auth login --help <nul 2>nul | findstr /c:"--clipboard" >nul && set "CLIP=--clipboard"
 if defined CLIP echo   [안내] 8자리 코드는 자동으로 복사됩니다. 브라우저에서 Ctrl+V 로 붙여넣으세요.
+echo   [안내] 다음 줄부터는 영어로 나옵니다.
+echo          "Press Enter" 가 보이면 Enter 키를 누르세요. 그러면 브라우저가 열립니다.
 gh auth login -h github.com -p https -w !CLIP!
 exit /b 0
 
