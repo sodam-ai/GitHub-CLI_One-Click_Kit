@@ -7,9 +7,17 @@ You don't have to memorize commands. Click a button or pick a number.
 >
 > 한국어: [README.md](README.md)
 
-![Example of the dashboard home screen: installed version, signed-in account and internet status at the top, the "이걸로 시작하기" (Start here) button in the middle, feature buttons below](docs/images/dashboard-home.png)
+## One-minute start
 
-*Example screen. It uses made-up test data (`demo-user`, the version number).*
+1. Click **[Download the kit (ZIP)](https://github.com/sodam-ai/GitHub-CLI_One-Click_Kit/releases/latest/download/GitHub-CLI_One-Click_Kit.zip)**.
+2. Right-click the ZIP → **Extract All**.
+3. In the extracted folder double-click **`RUN.bat`** (your PC may show it as just **`RUN`**). After that, just follow the **blue button** on the screen (install → log in → use). The screen text is Korean.
+
+> If you see **"Windows protected your PC"**, click **More info → Run anyway**. Read the longer guide below only when you get stuck.
+
+![Example of the dashboard home screen: installed version, login state and internet status at the top, a blue "로그인하기" (Log in) button showing what to do next in the middle, feature buttons below](docs/images/dashboard-home.png)
+
+*Example screen. It uses made-up test data (the version number).*
 
 > **About the diagrams:** the flow diagrams are written in a text format called Mermaid. The GitHub website draws them as pictures. Other programs may show them as code. In that case, read this file on the [GitHub repository page](https://github.com/sodam-ai/GitHub-CLI_One-Click_Kit) or in a viewer that supports Mermaid. The same content is also written as a table or text below each diagram.
 
@@ -106,21 +114,20 @@ The diagram shows the order from download to login. If you already have `gh`, sk
 ```mermaid
 flowchart TD
     download["Download the ZIP"] --> unzip["Extract it"]
-    unzip --> check{"Is GitHub CLI already installed"}
-    check -->|"No"| install["Double-click INSTALL.bat, then the install button"]
-    check -->|"Yes"| run["Double-click RUN.bat"]
-    install --> run
-    run --> start["Start here button"]
-    start --> login["Browser login from the black window"]
-    login --> use["Start using it"]
+    unzip --> run["Double-click RUN.bat"]
+    run --> check{"Is GitHub CLI installed"}
+    check -->|"No"| install["Blue button: Install"]
+    check -->|"Yes"| login["Blue button: Log in"]
+    install --> login
+    login --> use["Blue button: See my repositories"]
 ```
 
 | Step | What to do | Where to click | What you should see | If not |
 |---|---|---|---|---|
-| 1 | [Download the ZIP](https://github.com/sodam-ai/GitHub-CLI_One-Click_Kit/archive/refs/heads/main.zip) and extract it | Right-click the ZIP → **Extract All** | Three `.bat` files and a `tools` folder | [6. Download](#6-download) |
-| 2 | Install | Double-click `INSTALL.bat` → **[설치]** (Install; **[업데이트]** Update if already there) | "설치·업데이트를 마쳤습니다. 지금 버전: …" (Install finished, current version …) | [18. Troubleshooting](#18-troubleshooting) |
-| 3 | Start | **[← 처음 화면]** (Home) → **[이걸로 시작하기]** (Start here) | A black window opens with guidance | Look for it on the taskbar |
-| 4 | Log in | Paste the 8-character code shown in the black window into the browser, then **Authorize** | Back in the window: "로그인: your account" (Logged in) | Login in [10. How to Use](#10-how-to-use) |
+| 1 | [Download the ZIP](https://github.com/sodam-ai/GitHub-CLI_One-Click_Kit/releases/latest/download/GitHub-CLI_One-Click_Kit.zip) and extract it | Right-click the ZIP → **Extract All** | Three `.bat` files and a `tools` folder | [6. Download](#6-download) |
+| 2 | Install (only without `gh`) | Double-click `RUN.bat` → **[설치하기]** → **[설치]** (Install) | "설치·업데이트를 마쳤습니다. 지금 버전: …" (Install finished, current version …) | [18. Troubleshooting](#18-troubleshooting) |
+| 3 | Log in | **[← 처음 화면]** (Home) → **[로그인하기]** (Log in) → **Enter** in the black window | The browser opens | Look for the black window on the taskbar |
+| 4 | Approve | Paste the 8-character code into the browser, then **Authorize** | Back in the window: "로그인: your account" and **[내 저장소 보기]** | Login in [10. How to Use](#10-how-to-use) |
 
 > If you see **"Windows protected your PC"**, click **More info → Run anyway**. It appears once for files from the internet. First make sure you downloaded from the GitHub address above.
 
@@ -148,7 +155,7 @@ flowchart TD
 
 No special requirements. The kit itself is under 1 MB. `gh` and any repositories you download need their own space.
 
-> **Tested on:** Windows 11. Not tested directly on Windows 10 or ARM64 PCs.
+> **Tested on:** Windows 11. Not tested directly on Windows 10 or ARM64 PCs. Install and removal were checked only by automated tests with a fake `gh` and `winget`; they have not been run for real on a new PC without `gh`.
 
 ### Cost
 
@@ -184,15 +191,14 @@ No special requirements. The kit itself is under 1 MB. `gh` and any repositories
 
 ### Option A: ZIP (recommended for most people)
 
-1. Open https://github.com/sodam-ai/GitHub-CLI_One-Click_Kit
-2. Click the green **Code** button → **Download ZIP**.
-3. (Recommended) Right-click the ZIP → **Properties** → check **Unblock** → **OK**. This reduces security warnings.
-4. Right-click the ZIP → **Extract All**.
-5. You are done when the extracted folder (`GitHub-CLI_One-Click_Kit-main`) shows `INSTALL.bat`, `RUN.bat`, `UNINSTALL.bat` and `tools`.
+1. Click **[Download the kit (ZIP)](https://github.com/sodam-ai/GitHub-CLI_One-Click_Kit/releases/latest/download/GitHub-CLI_One-Click_Kit.zip)**. You always get the latest release.
+2. (Recommended) Right-click the ZIP → **Properties** → check **Unblock** → **OK**. This reduces security warnings.
+3. Right-click the ZIP → **Extract All**.
+4. You are done when you see `INSTALL.bat`, `RUN.bat`, `UNINSTALL.bat` and `tools`. (There may be one more `GitHub-CLI_One-Click_Kit` folder inside; open it.)
 
 > Don't run the files from inside the ZIP, and don't move a `.bat` file out on its own. The window needs the `tools` folder next to it.
 >
-> You can also download `GitHub-CLI_One-Click_Kit.zip` from **v2.0.0 or later** on the [Releases page](https://github.com/sodam-ai/GitHub-CLI_One-Click_Kit/releases/latest) (without the test files; it extracts to a `GitHub-CLI_One-Click_Kit` folder). v1.0.0 is an old version without the dashboard.
+> Version notes are on the [Releases page](https://github.com/sodam-ai/GitHub-CLI_One-Click_Kit/releases/latest). v1.0.0 is an old version without the dashboard; do not download it.
 
 ### Option B: Git (if you know Git)
 
@@ -360,14 +366,17 @@ Environment variables are settings passed to programs. Use them **only if you ne
 |---|---|
 | Top right | **[글자 크게]** (Bigger text), **[도움말]** (Help) |
 | Status chips | `gh` version, signed-in account, internet. **[새로고침]** (Refresh) checks again. Click the expired-login warning to open the login menu |
-| **[이걸로 시작하기]** (Start here) | Easy start (menu 17). Goes to the install screen if `gh` is missing |
+| **Blue button** | Shows the one thing to do next: **[설치하기]** (Install) before installing, **[로그인하기]** (Log in, Easy start menu 17) before login, **[내 저장소 보기]** (See my repositories) after. The 1·2·3 marks above it show how far you are |
+| **[질문에 답하며 따라 하기]** (Guided by questions) | Easy start (menu 17) in a black window |
+| **[더 많은 기능]** (More) | Click to unfold Gist, SSH/GPG keys, search, Codespace and advanced features |
+| Keyboard | **Tab** to move, **Enter** to press, **Esc** back to the first screen |
 | Buttons marked **창 안** (In window) | Handled right in the window |
 | Buttons marked **검은 창** (Black window) | Needs you to answer questions, so the matching `RUN.bat` menu opens in a new black window |
 
 ### Log in
 
-1. **[로그인 관리]** (Login) → type `1` (browser login) in the black window.
-2. An 8-character code appears (for example `ABCD-1234`). Supported versions copy it for you.
+1. Click **[로그인하기]** (Log in) on the first screen. It starts at once, with no number to pick. (Or **[로그인 관리]** (Login) → type `1` in the black window.)
+2. An 8-character code appears (for example `ABCD-1234`). Supported versions copy it for you. Press **Enter** and the browser opens.
 3. Paste it into the browser that opens (Ctrl+V) and click **Authorize**.
 4. You should see the login finish in the black window, and "로그인: your account" back in the dashboard.
 
@@ -435,6 +444,9 @@ Open them with window buttons or by number in the black window.
 
 ## 11. How It Works
 
+<details>
+<summary>How it works in detail (click to open)</summary>
+
 ### What the dashboard window does
 
 1. `open.bat` creates a temporary folder and starts `dash_server.ps1` (a small server inside your PC) hidden.
@@ -447,9 +459,14 @@ Open them with window buttons or by number in the black window.
 
 The window has no install or removal logic of its own. It runs `INSTALL.bat --gui` or `UNINSTALL.bat --gui` and reads the result lines (`##STEP:...`). So the window and the black window install and remove the same way. Installs and removals started from the dashboard run one at a time per user. Don't start another one from a black window at the same moment.
 
+</details>
+
 ---
 
 ## 12. Commands
+
+<details>
+<summary>Command list (click to open)</summary>
 
 Type every command in a **black window opened in the kit folder**.
 
@@ -507,9 +524,14 @@ auth refresh -h github.com -s delete_repo
 - Line 2: clone into **the folder you want** (the menu's clone saves inside the kit folder).
 - Line 3: add the permission needed to delete repositories (only when you really need to).
 
+</details>
+
 ---
 
 ## 13. Workflows
+
+<details>
+<summary>Workflows (click to open)</summary>
 
 ### A common work flow
 
@@ -537,15 +559,20 @@ flowchart TD
 
 | I want to | Order |
 |---|---|
-| Go from nothing to a first repository | `INSTALL.bat` → **[설치]** → **[← 처음 화면]** → **[이걸로 시작하기]** |
+| Go from nothing to a first repository | `RUN.bat` → **[설치하기]** → **[설치]** → **[← 처음 화면]** → **[로그인하기]** |
 | Record a to-do or bug | **[이슈]** → pick a repository → **[이슈 작업 (만들기 · 닫기)]** → `2` |
 | Download release files | `[6]` → repository → `4` → tag → look in the kit's `downloads` folder |
 | Rerun a failed automation | `[7]` → repository → `1` to find the ID → `4` |
 | Something does not work | **[문제 해결]** |
 
+</details>
+
 ---
 
 ## 14. Architecture
+
+<details>
+<summary>Architecture (click to open)</summary>
 
 ### Parts
 
@@ -583,6 +610,8 @@ flowchart LR
 | Helper | `tools\dashboard\kit_lib.ps1` | `gh` queries, input checks |
 | Install and removal | `INSTALL.bat`, `UNINSTALL.bat` | The actual install and removal |
 | Menu | `RUN.bat` | 17 menus |
+
+</details>
 
 ---
 
@@ -663,6 +692,8 @@ The kit itself does not collect or send usage statistics. `gh` has its own usage
 2. Check what will be deleted.
 3. Click **[제거]** and, if Windows asks for permission, **Yes**.
 4. Check the step results and "제거 완료" (Removal complete).
+
+> **Only settings files are backed up.** Installed extensions, history and cached data are deleted without a backup.
 
 In the black window run `.\UNINSTALL.bat --classic`, read the notice and press **Y**.
 
@@ -790,6 +821,9 @@ The window and menus are Korean. Messages printed by `gh` are in English.
 
 ## 20. Test, Build, Release
 
+<details>
+<summary>For developers (click to open)</summary>
+
 For developers and administrators. Regular users can skip this.
 
 ### Tests
@@ -832,9 +866,14 @@ This kit is not a program you host on a server. **Releasing means putting it on 
 4. Push, open a PR and merge it into `main`.
 5. To mark a version, create a new tag and notes under **Releases** on GitHub. When attaching a ZIP, include `LICENSE` and `NOTICE`.
 
+</details>
+
 ---
 
 ## 21. File and Document Locations
+
+<details>
+<summary>File list (click to open)</summary>
 
 ```text
 GitHub-CLI_One-Click_Kit
@@ -870,11 +909,25 @@ GitHub-CLI_One-Click_Kit
 
 Things that may appear while you use it: `gh-help-log.txt`, `gh-config-backup\`, `downloads\`, cloned repository folders. The first three are listed in `.gitignore` so Git does not pick them up. **Cloned repository folders are not listed**, so check they are not mixed in when you upload changes to the kit.
 
+</details>
+
 ---
 
 ## 22. Update History
 
 Based on the actual Git history. Click a title to open it.
+
+<details>
+<summary><b>2026-12-28: v2.1.0 screens and guidance for first-time users</b></summary>
+
+- The blue button on the first screen shows what to do next (install → log in → see my repositories)
+- Less used features are folded under **[더 많은 기능]** (More); nothing was removed
+- Login now says to press Enter; each button has a plain description
+- Keyboard use (Esc, left and right arrows)
+- The removal screen says extensions are not backed up
+- "One-minute start" at the top of the guide, and a single way to download
+
+</details>
 
 <details>
 <summary><b>2026-12-25: v2.0.0 dashboard window, safety fixes, documents tidied</b></summary>
