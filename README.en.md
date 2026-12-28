@@ -11,7 +11,7 @@ You don't have to memorize commands. Click a button or pick a number.
 
 1. Click **[Download the kit (ZIP)](https://github.com/sodam-ai/GitHub-CLI_One-Click_Kit/releases/latest/download/GitHub-CLI_One-Click_Kit.zip)**.
 2. Right-click the ZIP → **Extract All**.
-3. In the extracted folder double-click **`RUN.bat`** (your PC may show it as just **`RUN`**). After that, just follow the **blue button** on the screen (install → log in → use). The screen text is Korean.
+3. In the extracted folder double-click **`RUN.bat`** (your PC may show it as just **`RUN`**). After that, press the **blue button** on the screen. When the install finishes, press **[← 처음 화면]** (Home) and carry on with the blue button (install → log in → use). The screen text is Korean.
 
 > If you see **"Windows protected your PC"**, click **More info → Run anyway**. Read the longer guide below only when you get stuck.
 
@@ -127,7 +127,9 @@ flowchart TD
 | 1 | [Download the ZIP](https://github.com/sodam-ai/GitHub-CLI_One-Click_Kit/releases/latest/download/GitHub-CLI_One-Click_Kit.zip) and extract it | Right-click the ZIP → **Extract All** | Three `.bat` files and a `tools` folder | [6. Download](#6-download) |
 | 2 | Install (only without `gh`) | Double-click `RUN.bat` → **[설치하기]** → **[설치]** (Install) | "설치·업데이트를 마쳤습니다. 지금 버전: …" (Install finished, current version …) | [18. Troubleshooting](#18-troubleshooting) |
 | 3 | Log in | **[← 처음 화면]** (Home) → **[로그인하기]** (Log in) → **Enter** in the black window | The browser opens | Look for the black window on the taskbar |
-| 4 | Approve | Paste the 8-character code into the browser, then **Authorize** | Back in the window: "로그인: your account" and **[내 저장소 보기]** | Login in [10. How to Use](#10-how-to-use) |
+| 4 | Approve | Paste the 8-character code into the browser, then **Authorize** → when the black window asks "무엇을 해볼까요?" (What next?) type `3`, then `0` at the menu | Back in the window: "로그인: your account" and **[내 저장소 보기]** | Login in [10. How to Use](#10-how-to-use) |
+
+> The black window may first show a few lines of warning and `How would you like to proceed?` with three choices. The warning is not an error. **With Git installed**, press **Enter** on the top one, `Set up gh ...`. **Without Git, or if you are not sure**, press the down arrow once to pick `Continue without it`, then **Enter**. (`Cancel` cancels the login.)
 
 > If you see **"Windows protected your PC"**, click **More info → Run anyway**. It appears once for files from the internet. First make sure you downloaded from the GitHub address above.
 
@@ -254,7 +256,7 @@ flowchart TD
 | No `gh`, only Scoop | `scoop install gh` |
 | Anything else | Download the official `.msi`, check the signature, run it |
 
-At the end the kit always checks that `gh` actually runs. If it cannot, it does not report success.
+When you install or update from the window (including the **U** update in the black window), the kit actually runs `gh` at the end and does not report success if it cannot. A first install in the black window only checks that the `gh` file is there.
 
 ### Installing in the black window
 
@@ -266,6 +268,7 @@ Open a terminal in the kit folder as described in [Running](#8-running), then ru
 
 - First install: runs `[1/5]` to `[5/5]` without asking, shows "설치 완료" (Install complete), then opens `RUN.bat`.
 - Already installed: press **U within 5 seconds** to update; otherwise `RUN.bat` opens. Keep the keyboard in English input mode.
+- If you double-click `INSTALL.bat` and the window cannot open, the black window takes over and starts installing **without asking**.
 
 ### Manual install if automatic install fails
 
@@ -325,7 +328,7 @@ The `.\` in front means "the file in this folder".
 
 ### `gh` settings
 
-Change them in menu `[10] 설정 / 별칭` (Settings / Aliases; in the window: **고급 기능 → 설정 / 별칭**, Advanced → Settings).
+Change them in menu `[10] 설정 / 별칭` (Settings / Aliases; in the window: **[더 많은 기능]** (More) → 고급 기능 (Advanced) → **[설정 / 별칭]**).
 
 | Key | Meaning |
 |---|---|
@@ -343,7 +346,7 @@ Environment variables are settings passed to programs. Use them **only if you ne
 | `GH_TOKEN`, `GITHUB_TOKEN` | `gh` | Use this token instead of the saved login. **This is a secret** |
 | `GH_HOST` | `gh`, kit | Address of a company GitHub server |
 | `GH_REPO` | `gh`, `RUN.bat` | Preselects the repository (`owner/repo`) |
-| `GH_CONFIG_DIR` | `gh`, kit | Settings folder. Removal backs it up and **does not delete it** |
+| `GH_CONFIG_DIR` | `gh`, kit | Settings folder. Removal backs it up and **does not delete it** (it is deleted if it points inside one of the 5 folders in section 17) |
 | `XDG_CONFIG_HOME` | `gh`, kit | Parent of the settings folder. Treated the same way |
 | `GH_TELEMETRY` | `gh` | Set `false` to turn off `gh` usage statistics |
 
@@ -369,21 +372,21 @@ Environment variables are settings passed to programs. Use them **only if you ne
 | **Blue button** | Shows the one thing to do next: **[설치하기]** (Install) before installing, **[로그인하기]** (Log in, Easy start menu 17) before login, **[내 저장소 보기]** (See my repositories) after. The 1·2·3 marks above it show how far you are |
 | **[질문에 답하며 따라 하기]** (Guided by questions) | Easy start (menu 17) in a black window |
 | **[더 많은 기능]** (More) | Click to unfold Gist, SSH/GPG keys, search, Codespace and advanced features |
-| Keyboard | **Tab** to move, **Enter** to press, **Esc** back to the first screen |
+| Keyboard | **Tab** to move, **Enter** to press. **Esc** closes help or a message first, then goes to the first screen (it does nothing while the cursor is in an input box or list) |
 | Buttons marked **창 안** (In window) | Handled right in the window |
 | Buttons marked **검은 창** (Black window) | Needs you to answer questions, so the matching `RUN.bat` menu opens in a new black window |
 
 ### Log in
 
 1. Click **[로그인하기]** (Log in) on the first screen. It starts at once, with no number to pick. (Or **[로그인 관리]** (Login) → type `1` in the black window.)
-2. An 8-character code appears (for example `ABCD-1234`). Supported versions copy it for you. Press **Enter** and the browser opens.
+2. If the black window asks `How would you like to proceed?`, choose the top `Set up gh ...` with Git installed, or `Continue without it` without Git or if you are not sure (move with the arrows, then **Enter**). An older `gh` asks `Authenticate Git with your GitHub credentials? (Y/n)` instead: `Y` with Git, `n` without or if unsure. If you install Git later, type `auth setup-git` in menu `[15]` to connect it. Then an 8-character code appears (for example `ABCD-1234`). Supported versions copy it for you. Press **Enter** and the browser opens.
 3. Paste it into the browser that opens (Ctrl+V) and click **Authorize**.
-4. You should see the login finish in the black window, and "로그인: your account" back in the dashboard.
+4. If you started with the blue button, the black window asks "무엇을 해볼까요?" (What next?). The first time, type `3`, then `0` at the menu to close it. Back in the dashboard you see "로그인: your account".
 
 | No. | Login menu item |
 |---|---|
 | 1 | Browser login (easiest) |
-| 2 | Token login (create at https://github.com/settings/tokens, minimum scopes `repo`, `read:org`, `gist`) |
+| 2 | Token login. English questions follow; where it asks how to log in, choose `Paste an authentication token`. Answer `n` to `Authenticate Git ...?` if you have no Git (create at https://github.com/settings/tokens, minimum scopes `repo`, `read:org`, `gist`) |
 | 3 | Enterprise login (company server address) |
 | 4 | Show login status |
 | 5 | Log out |
@@ -396,12 +399,12 @@ Environment variables are settings passed to programs. Use them **only if you ne
 1. On the home screen click **[저장소]** (Repositories), **[풀 리퀘스트]** (Pull requests), **[이슈]** (Issues) or **[릴리스 · Actions]**.
 2. Pick from your repository list (up to 100), or type `owner/repo` (for example `cli/cli`) and click **[보기]** (View).
 3. Switch tabs (Pull requests / Issues / Releases / Actions) to see the latest 30.
-4. **[브라우저에서 보기]** opens it on the web.
+4. **[브라우저에서 보기]** (View in browser) on a list row opens that item on the web.
 5. For actions that **change** things (create, merge), the buttons at the bottom continue in a black window.
 
 ### Troubleshooting screen (in the window)
 
-**[문제 해결]** (Troubleshoot) checks GitHub CLI, Git, internet and login and marks each **정상** (OK), **주의** (Warning) or **문제** (Problem). **[점검 결과를 파일로 저장]** (Save results to a file) creates `gh-help-log.txt` in the kit folder. Lines containing tokens are left out. It may contain your account name, so open it before sending it to anyone.
+**[문제 해결]** (Troubleshoot) checks GitHub CLI, Git, internet and login and marks each **정상** (OK), **주의** (Warning) or **문제** (Problem). **[점검 결과를 파일로 저장]** (Save results to a file) creates `gh-help-log.txt` in the kit folder. A file saved from the window leaves out lines containing tokens. A file saved from black window `16` holds the status output of `gh` as it is, so a token line masked with `*` and your account name are in it. Either way, open it before sending it to anyone.
 
 ### The 17 menus
 
@@ -427,18 +430,23 @@ Open them with window buttons or by number in the black window.
 | 16 | Troubleshoot | Automatic check (in the window: the troubleshooting screen) |
 | 17 | Easy start | Check login → download, create or just look around |
 
-- PRs, issues, releases and Actions (3, 4, 6, 7) first ask for the **target repository**. Press `R` to change it.
+- PRs, issues, releases and Actions (3, 4, 6, 7) ask for the **target repository** when none is set yet. A black window opened from the repository screen goes straight to the chosen one. Press `R` to change it.
 - PR **create and checkout** change files on your PC, so they ask for the **project folder path**. If that folder's repository differs from the chosen one, you are asked whether to continue.
 - When a file path is asked for, you can **drag the file into** the black window.
+- The "current repository" (just Enter) under **info** in menu 2 works only inside a repository folder. Type `owner/repo` instead.
+- **Open in browser** in menu 2 gives an English error (`not a git repository`) when you started `RUN.bat` yourself in a kit folder from a ZIP. In a black window opened from the repository screen it opens the chosen repository.
+- A **secret Gist** in menu 5 is only left out of search; **anyone who knows its address can read it.** Don't put passwords, tokens or company material in one.
 
 ### How deletions are confirmed
 
 | What is deleted | Confirmation |
 |---|---|
-| Repository | Type `YES` |
+| Repository | Type `YES` (menu `[2]` → `[7]`; lower case also works) |
 | Label, Gist, release, SSH key, GPG key | **Y** key (N cancels) |
 | Alias, extension, Codespace | Passed straight to `gh` without an extra kit prompt |
 | GitHub CLI itself | Window: **[제거]** (Remove) button; black window: **Y** key |
+
+> **Caution:** if you type a delete command into `[15]` direct command, the kit does not ask again and passes it to `gh` as it is. A delete command with `--yes`, for example, deletes at once.
 
 ---
 
@@ -457,7 +465,7 @@ Open them with window buttons or by number in the black window.
 
 ### Install and removal are done by one bat file
 
-The window has no install or removal logic of its own. It runs `INSTALL.bat --gui` or `UNINSTALL.bat --gui` and reads the result lines (`##STEP:...`). So the window and the black window install and remove the same way. Installs and removals started from the dashboard run one at a time per user. Don't start another one from a black window at the same moment.
+The window has no install or removal logic of its own. It runs `INSTALL.bat --gui` or `UNINSTALL.bat --gui` and reads the result lines (`##STEP:...`). Removal, and the **U** update in `INSTALL.bat`, use the same code as the window. The update in `RUN.bat` menu `14` is separate: it shows the version before and after and does not check whether it succeeded. The **first install** in the black window follows the same order (winget → Scoop → official installer) but is written separately. Installs and removals started from the dashboard run one at a time per user. Don't start another one from a black window at the same moment.
 
 </details>
 
@@ -576,7 +584,7 @@ flowchart TD
 
 ### Parts
 
-Inside your PC, the window, a small server, the bat files and `gh` are connected in turn. `gh` is what talks to GitHub.
+Inside your PC, the window, a small server, the bat files and `gh` are connected in turn. `gh` is what talks to GitHub for your tasks. Besides that, the kit itself connects only for the connection test (ping) and when `INSTALL.bat` downloads the installer itself.
 
 ```mermaid
 flowchart LR
@@ -600,6 +608,7 @@ flowchart LR
     menu --> gh
     bats --> gh
     gh --> cloud
+    bats -->|"Download installer directly"| cloud
 ```
 
 | Part | File | Role |
@@ -610,6 +619,8 @@ flowchart LR
 | Helper | `tools\dashboard\kit_lib.ps1` | `gh` queries, input checks |
 | Install and removal | `INSTALL.bat`, `UNINSTALL.bat` | The actual install and removal |
 | Menu | `RUN.bat` | 17 menus |
+| GitHub CLI | `gh` (not included in the kit) | Sends requests to GitHub |
+| GitHub | Outside service | Handles requests. `INSTALL.bat` also contacts it when downloading the installer |
 
 </details>
 
@@ -650,7 +661,7 @@ sequenceDiagram
 
 | When | To | What |
 |---|---|---|
-| Status and checks | github.com | Connection test (ping) |
+| Status and checks (when the window opens, on Refresh, on return to the window, when the black window starts) | github.com, GitHub servers | Connection test (ping), check that the saved login is still valid (`gh` connects with it) |
 | Login | github.com (browser) | Login approval |
 | GitHub tasks | GitHub servers (`gh` connects) | What you asked for |
 | Install and update | winget or Scoop sources, or api.github.com and GitHub releases | Install files |
@@ -670,6 +681,17 @@ The kit itself does not collect or send usage statistics. `gh` has its own usage
 
 `gh` keeps the login token in the Windows credential store, and if that is unavailable, in a text file in its settings folder. The kit never asks for or stores your password.
 
+### Personal information: what stays on your PC and what leaves it
+
+| What | Where | What it can contain |
+|---|---|---|
+| Settings backup | `gh-config-backup\` in the kit folder | `gh` settings and aliases (the login file `hosts.yml` is left out) |
+| Check results | `gh-help-log.txt` in the kit folder | Version, login state, account name |
+| Downloads | `downloads\` and cloned repositories in the kit folder | The files you downloaded |
+
+- This kit **sends nothing to its author.** It has no receiving server and no collection feature.
+- What `gh` sends to GitHub falls under GitHub's privacy statement: https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement
+
 ---
 
 ## 16. Operating Notes
@@ -678,9 +700,11 @@ The kit itself does not collect or send usage statistics. `gh` has its own usage
 - **Deletion cannot be undone.** Check the name again before deleting a repository, release, Gist or key.
 - **Visibility:** check public or private when creating a repository or Gist. Others can copy anything you publish.
 - **Updates:** keep `gh` current on the **설치 · 업데이트** screen. To update the kit, download the ZIP again into a new folder and move your `gh-config-backup`, `downloads` and cloned repositories.
-- **Company PCs:** security policy may block scripts, installs or connections. The window runs PowerShell with `-ExecutionPolicy Bypass`, so if there is a policy, ask your administrator first.
+- **Company PCs:** security policy may block scripts, installs or connections. The window (including the install and removal screens) and the direct install in `INSTALL.bat` run PowerShell with `-ExecutionPolicy Bypass`, so if there is a policy, ask your administrator first.
 - **Backup folders:** look inside `gh-config-backup`, `gh-help-log.txt` and `downloads` before sending them to anyone.
 - **Known limits:** POST in menu 13 cannot send a request body. Network drives, OneDrive folders and keyboard-only operation have not been verified.
+- **Where access is blocked (firewall, proxy):** the black window and the v2.1.0 window may wrongly say "로그인 안 됨" (not logged in) or expired. Check the connection first.
+- **Slow connections:** if a query from the window takes over 60 seconds, the kit ends that `gh` run. According to `gh`, interrupting a login refresh can mean logging in again.
 
 ---
 
@@ -690,7 +714,7 @@ The kit itself does not collect or send usage statistics. `gh` has its own usage
 
 1. Double-click `UNINSTALL.bat` (or **[제거]**, Remove, on the home screen).
 2. Check what will be deleted.
-3. Click **[제거]** and, if Windows asks for permission, **Yes**.
+3. Click **[제거]**. **It starts at once, without asking again.** If Windows asks for permission, click **Yes**.
 4. Check the step results and "제거 완료" (Removal complete).
 
 > **Only settings files are backed up.** Installed extensions, history and cached data are deleted without a backup.
@@ -699,7 +723,7 @@ In the black window run `.\UNINSTALL.bat --classic`, read the notice and press *
 
 ### Order of removal
 
-Settings are backed up, accounts logged out, the program removed, then settings folders deleted. If a step fails it stops and tells you.
+Settings are backed up, accounts logged out, the program removed, then settings folders deleted. It stops if the backup or the removal fails. If logout fails it tells you and continues.
 
 ```mermaid
 flowchart TD
@@ -733,8 +757,9 @@ Folders deleted (only if present):
 
 - **Installed `gh` extensions are deleted without a backup.** If you need them, write down the list from `gh extension list`.
 - If you installed `gh` another way, such as from a ZIP or with Chocolatey, removal may fail after logging you out. Remove it the way you installed it.
-- To restore settings, copy the files from the backup folder back to the original folder. The screen shows which number is which folder during removal. You have to log in again.
+- To restore settings, copy the files from the backup folder back to the original folder. The screen shows which number is which folder during removal (it disappears when you close the window, so note it down). You have to log in again.
 - The kit itself stays. If you don't need it, move the folder to the Recycle Bin.
+- **If you removed GitHub CLI in Windows Settings:** this tool says it is not installed and does nothing, so there is no logout and no folder cleanup. Delete the 5 folders above yourself and revoke GitHub CLI at https://github.com/settings/applications .
 
 ---
 
@@ -753,6 +778,7 @@ Folders deleted (only if present):
 | "임시 폴더를 만들지 못해…" (cannot create temp folder) | Cannot write to `%TEMP%` | Check disk space and permissions |
 | "통신 포트를 열지 못해…" (cannot open a port) | Security software blocking | Restart the PC, check security software |
 | "30초 안에 창이 준비되지 않아…" (not ready in 30 s) | Slow or blocked | Run it again |
+| "대시보드 창을 열지 못해…" (could not open the window) | The page did not load | Run it again; if it persists, use the black window |
 | "연결이 끊겼습니다" (disconnected) in the window | Server ended | Close the window and run the bat again |
 | "다른 창에서 설치 또는 제거가 진행 중" (another window is busy) | Two at once | Wait for it to finish |
 | Clicked a black window button, nothing visible | Hidden behind other windows | Check the taskbar |
@@ -762,8 +788,8 @@ Folders deleted (only if present):
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| "설치를 확인하지 못했습니다" (could not verify install) | The new location is not picked up yet | Restart the PC, then `RUN.bat` |
-| "설치·업데이트에 실패했습니다" (install failed) | Clicked No on the permission prompt, internet problem | Run again and click Yes, check the internet |
+| (Black window) "설치를 확인하지 못했습니다" (could not verify install) | The new location is not picked up yet | Restart the PC, then `RUN.bat` |
+| "설치·업데이트에 실패했습니다" (install failed) | Several | Read the **[오류]** (error) line in the progress text. "종료 코드" (exit code): run again, click Yes, check the internet. "설치 파일을 받지 못했습니다" (download failed): check the internet. "gh 를 실행할 수 없습니다" (cannot run gh): restart the PC. "서명을 확인하지 못해" (signature): [install manually](#7-installation) |
 | "서명을 확인하지 못해…" (signature not verified) | The file is not officially signed | Don't run it; [install manually](#7-installation) |
 | "GitHub CLI 가 설치되어 있지 않습니다" (not installed, from RUN) | Not installed yet | `INSTALL.bat` |
 | Installed, but shown as "설치 안 됨" (not installed) | Slow response | **[새로고침]**; if it persists, restart the PC |
@@ -772,12 +798,15 @@ Folders deleted (only if present):
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| "인터넷 연결 안 됨" (offline) although online | Company network blocks the ping test | If other features work, carry on |
-| Expired account warning | Login expired or revoked | Log in again from **[로그인 관리]** |
+| "인터넷 연결 안 됨" (offline) although online | Company network blocks the ping test | If other features work, carry on. If the blue button only says **[다시 확인]** (Check again), open **[로그인 관리]** and type `1` in the black window |
+| Expired account warning | Login expired, revoked, or account suspended. The black window and the v2.1.0 window also show it when GitHub cannot be reached | Check the connection first, then log in again from **[로그인 관리]** |
+| "로그인 확인 실패" (could not check login), "GitHub 에 접속하지 못했습니다" (cannot reach GitHub) | The status check failed or was slow: firewall, proxy, GitHub outage and so on (the second message exists from the version after v2.1.0) | Check the connection, then **[새로고침]** |
 | Login refused because of `GH_TOKEN` | A token is set in an environment variable | Remove it under [Settings](#9-settings) and restart |
-| "저장소 형식이 올바르지 않습니다" (bad repository format) | Input format | Type it as `owner/repo` |
+| English error after login that `git` cannot be found | Chose `Set up gh ...` or `Y` on a PC without Git | The login itself is saved. Check with **[새로고침]** (Refresh) in the window |
+| "저장소 이름 형식이 올바르지 않습니다" (bad repository name format) | Input format | Type it as `owner/repo` |
 | Permission error when deleting a repository | No `delete_repo` permission | In menu 15: `auth refresh -h github.com -s delete_repo` |
 | "git 저장소 폴더가 아니거나…" (not a git folder) | No Git, or wrong folder | Install Git, enter the right folder path |
+| "not a git repository" (menu 2: open in browser, or Enter under info) | The kit folder is not a repository folder | For info type `owner/repo`. For the browser choose the repository on the repository screen, press **[저장소 작업 (만들기 · 복제)]**, then type `8` in the black window |
 | Y, N or U key does nothing | Korean input mode | Press the Han/Eng key to switch to English |
 | Odd results for a search with quotes | Command parsing | Search without quotes |
 
@@ -786,7 +815,8 @@ Folders deleted (only if present):
 | Symptom | Fix |
 |---|---|
 | "백업에 실패해 멈췄습니다" (backup failed) | Make sure the kit folder is writable (read-only, permissions) |
-| "GitHub CLI 를 지우지 못했습니다" (could not remove) | Run again and click Yes, or remove it in **Settings → Apps → Installed apps** |
+| "GitHub CLI 를 지우지 못했습니다" (could not remove) | Run again and click Yes. If it still fails, remove it in **Settings → Apps → Installed apps** and follow the last note in [17. Uninstall](#17-uninstall) |
+| "GitHub CLI 는 지웠지만 확인할 것이 있습니다" (removed, please check) | Logout or some folder deletion failed. Revoke access or delete the folder as the screen says |
 
 ### Asking for help
 
@@ -809,13 +839,16 @@ No. It works only inside your PC (`127.0.0.1`).
 Yes. Just use `RUN.bat`; you don't need `INSTALL.bat`.
 
 **I'm worried about deleting a repository by mistake.**
-Repository deletion needs you to type `YES` and a separate permission. Window buttons alone cannot delete it.
+In the repository menu (`[2]` → `[7]`) you have to type `YES`, and a separate permission is needed. Window buttons alone cannot delete it. But if you type a delete command yourself into `[15]` direct command, the kit does not ask again.
 
 **Do I need administrator rights?**
 Windows may ask for permission during install and removal. Everyday use does not need it.
 
 **Is there an English interface?**
 The window and menus are Korean. Messages printed by `gh` are in English.
+
+**Does it collect my information?**
+No. See the personal information part of [15. Security and Data Flow](#15-security-and-data-flow).
 
 ---
 
@@ -853,8 +886,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\dashboard\tests\run-te
 
 | File | Code | Meaning |
 |---|---|---|
-| `INSTALL.bat` | 0 / 2 / 3 | Success / manual install guidance / failure |
-| `UNINSTALL.bat` | 0 / 2 / 3 / 4 / 5 | Done / not confirmed / no `gh` (`--gui`) / backup failed / `gh` remains |
+| `INSTALL.bat` | 0 / 2 / 3 | Success (including when the dashboard window was opened) / manual install guidance / failure |
+| `UNINSTALL.bat` | 0 / 2 / 3 / 4 / 5 | Done (including a partly failed logout or folder deletion, a cancel or missing `gh` in the black window, and opening the dashboard window) / not confirmed (`--gui`) / no `gh` (`--gui`) / backup failed / `gh` could not be removed |
 
 ### Release
 
@@ -863,8 +896,26 @@ This kit is not a program you host on a server. **Releasing means putting it on 
 1. Make changes on a new branch.
 2. Run the tests above and confirm `failed=0`.
 3. Use `git status` and `git diff` to make sure no secrets, personal paths or backup folders are included.
-4. Push, open a PR and merge it into `main`.
-5. To mark a version, create a new tag and notes under **Releases** on GitHub. When attaching a ZIP, include `LICENSE` and `NOTICE`.
+4. Use the **first group** of commands below to push, open a PR and merge it into `main`. Do not push to `main` directly.
+5. Run the **second group** only when releasing a version. The ZIP holds the whole kit without the test files, including `LICENSE` and `NOTICE`. Keep the name **`GitHub-CLI_One-Click_Kit.zip`** (the download links in this guide use it).
+
+Replace `my-change`, `README.md`, `vX.Y.Z` and the text in quotes with your own. You need Git and a `gh` login.
+
+```bat
+REM First group: push and merge
+git switch -c my-change
+git add README.md
+git commit -m "docs: update guide"
+git push -u origin my-change
+gh pr create --fill
+gh pr merge --squash
+
+REM Second group: release a version
+git switch main
+git pull
+git archive --format=zip --prefix=GitHub-CLI_One-Click_Kit/ -o GitHub-CLI_One-Click_Kit.zip HEAD -- . ":(exclude)tools/dashboard/tests" ":(exclude).gitattributes" ":(exclude).gitignore"
+gh release create vX.Y.Z GitHub-CLI_One-Click_Kit.zip --title "vX.Y.Z" --notes "what changed"
+```
 
 </details>
 
@@ -916,6 +967,14 @@ Things that may appear while you use it: `gh-help-log.txt`, `gh-config-backup\`,
 ## 22. Update History
 
 Based on the actual Git history. Click a title to open it.
+
+<details>
+<summary><b>Next version (not released yet): guidance when the connection is blocked</b></summary>
+
+- Where access to GitHub is blocked, the dashboard no longer says the login has expired; it says GitHub cannot be reached
+- The guide was checked against the code again and its notes on deletion prompts, login steps and personal information were corrected
+
+</details>
 
 <details>
 <summary><b>2026-12-28: v2.1.0 screens and guidance for first-time users</b></summary>
@@ -972,8 +1031,9 @@ Based on the actual Git history. Click a title to open it.
 - **License:** Apache License 2.0 (`Apache-2.0`). Full text: [`LICENSE`](LICENSE)
 - **Copyright:** Copyright 2026 SoDam AI Studio
 - **Notices:** [`NOTICE`](NOTICE)
-- **Scope:** the code, documents and example screen images made for this repository
+- **Scope:** the code, documents and example screen images made for this repository. It contains no photos of people, music, video or font files.
 - **Earlier version:** v1.0.0 was released under the **MIT License** (marked 2025 SoDam AI Studio). Rights of those who received that version are unchanged.
+- **AI tools:** the code and documents of this kit were made with the help of AI tools. Article 2(1) of the Korean Copyright Act defines a work as a creation that expresses human thoughts or emotions. How far AI-made parts are protected can differ by country and case and **needs to be confirmed.**
 
 ### What you may do and what you must keep
 
@@ -1001,7 +1061,7 @@ This kit's license applies **only to the kit**. The following have their own ter
 |---|---|
 | GitHub CLI (`gh`) | MIT License: https://github.com/cli/cli |
 | winget | MIT License: https://github.com/microsoft/winget-cli |
-| Scoop | See its repository's license: https://github.com/ScoopInstaller/Scoop |
+| Scoop | Unlicense or MIT (your choice): https://github.com/ScoopInstaller/Scoop |
 | Git | GPL-2.0: https://git-scm.com/about/free-and-open-source |
 | GitHub service | GitHub Terms of Service: https://docs.github.com/site-policy/github-terms/github-terms-of-service |
 | Windows, PowerShell, Edge | Microsoft terms |
@@ -1012,6 +1072,10 @@ This kit **does not include or redistribute** the programs above. It also contai
 ### Trademarks and non-affiliation
 
 "GitHub" and "GitHub CLI" are trademarks of GitHub, Inc. "Windows", "PowerShell" and "Edge" are trademarks of Microsoft, and "Chrome" of Google. The names are used only to describe. The license gives no right to use trademarks. This kit is an **unofficial** helper.
+
+### Personal information
+
+The kit collects no personal information and sends none to its author; see [section 15](#15-security-and-data-flow). If you work with company accounts or customer data, check your company rules and the laws that apply (in Korea, for example, the Personal Information Protection Act).
 
 ---
 
